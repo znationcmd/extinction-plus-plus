@@ -13,27 +13,40 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
 
   const style=document.createElement("style");
   style.textContent=[
-    "body{--neuria-dock-height:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:var(--neuria-dock-height)}",
+    "body{--neuria-dock-height:calc(65px + env(safe-area-inset-bottom,0px));padding-bottom:var(--neuria-dock-height)}",
     "main > form{bottom:var(--neuria-dock-height)!important}",
-    "#neuria-companion-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(100%,580px);box-sizing:border-box;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));background:#191229f5;border:1px solid #705994;border-radius:20px 20px 0 0;backdrop-filter:blur(14px)}",
-    "#neuria-companion-nav button{min-height:48px;display:grid;place-items:center;gap:2px;padding:4px 2px;background:transparent;color:#e5d7fa;border:0;border-radius:12px;font-size:12px}",
-    "#neuria-companion-nav button[aria-current='true']{background:#402962;color:#fff}",
+    "#cmd-world-language-root{bottom:calc(var(--neuria-dock-height) + 10px)!important}",
+    "#neuria-companion-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(100%,560px);box-sizing:border-box;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));background:#191229f5;border:1px solid #705994;border-radius:20px 20px 0 0}",
+    "body #neuria-companion-nav button{min-height:48px;display:grid;place-items:center;gap:2px;padding:4px 2px!important;background:transparent!important;color:#e5d7fa!important;border:0!important;box-shadow:none!important;border-radius:12px!important;font:600 12px system-ui!important}",
+    "body #neuria-companion-nav button[aria-current='true']{background:#402962!important;color:white!important}",
     "#neuria-companion-nav button span:first-child{font-size:20px;line-height:1}",
-    "#neuria-companion{margin:12px 0;padding:16px;border:1px solid #7d58b7;border-radius:16px;background:linear-gradient(125deg,#33214d,#181326 62%);color:#f5edff}",
-    "#neuria-companion[hidden]{display:none}",
-    "body[data-neuria-companion-open] > header{display:none!important}",
-    "body[data-neuria-companion-open] > main{min-height:calc(100dvh - var(--neuria-dock-height));padding-top:max(12px,env(safe-area-inset-top,0px))}",
-    "body[data-neuria-companion-open] #feed{min-height:12vh}",
-    "#neuria-companion .avatar{width:64px;height:64px;font-size:32px}",
-    "#neuria-companion [data-voice-status]{min-height:1.4em}",
-    "#neuria-companion .identity{display:flex;align-items:center;gap:14px}",
-    "#neuria-companion .avatar{width:44px;height:44px;flex:none;display:grid;place-items:center;border:1px solid #dfb5ff;border-radius:12px 4px 12px 4px;background:linear-gradient(145deg,#8e52d1,#32204b);color:white;box-shadow:0 0 14px #b277e866;font-size:23px}",
-    "#neuria-companion h2{margin:0;font-size:19px;overflow-wrap:anywhere}",
-    "#neuria-companion p{margin:8px 0;color:#e4d3f8}",
-    "#neuria-companion .actions,#neuria-companion .rename{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}",
-    "#neuria-companion .rename[hidden]{display:none}",
-    "#neuria-companion .rename input{border:1px solid #9675ba;border-radius:8px;background:#1a1027;color:white;padding:8px;min-width:120px}",
-    "#neuria-companion button:focus-visible,#neuria-companion-nav button:focus-visible{outline:2px solid #e3c2ff;outline-offset:2px}"
+    "#neuria-companion[hidden],#neuria-companion [hidden]{display:none!important}",
+    "body[data-neuria-companion-open]{background:#f7f5fc!important;color:#25173e!important}",
+    "body[data-neuria-companion-open]::before,body[data-neuria-companion-open] > header,body[data-neuria-companion-open] #cmd-world-language-root,body[data-neuria-companion-open] main > aside{display:none!important}",
+    "body[data-neuria-companion-open] > main{width:min(100%,640px)!important;box-sizing:border-box;min-height:calc(100dvh - var(--neuria-dock-height));padding:max(12px,env(safe-area-inset-top,0px)) 16px 8px!important}",
+    "#neuria-companion{margin:0;padding:16px 0 4px;color:#25173e}",
+    "#neuria-companion .identity{position:relative;display:grid;justify-items:center;gap:10px;padding:4px 0 16px}",
+    "#neuria-companion .avatar{width:70px;height:70px;display:grid;place-items:center;border:1px solid #9170dd;border-radius:22px 10px 24px 12px;transform:rotate(-9deg);background:linear-gradient(150deg,#eee4ff,#a585eb 70%,#7240b7);color:#372057;box-shadow:0 10px 22px #8f63d844;font-size:30px}",
+    "#neuria-companion .avatar span{transform:rotate(9deg)}",
+    "body #neuria-companion button{background:#eee7fa!important;color:#352151!important;border:1px solid #d5c6e7!important;border-radius:12px!important;box-shadow:none!important;font:600 13px system-ui!important;padding:9px 12px!important;min-height:42px}",
+    "body #neuria-companion [data-voice]{position:absolute;right:0;top:8px;background:#573392!important;color:white!important}",
+    "body #neuria-companion [data-rename]{min-height:32px;background:transparent!important;border-color:transparent!important;padding:4px 8px!important;font-size:19px!important;max-width:70%;overflow-wrap:anywhere}",
+    "#neuria-companion h2{margin:0;font:700 22px system-ui;text-align:center;overflow-wrap:anywhere}",
+    "#neuria-companion .intro{background:#ebe4f6;padding:12px 15px;border-radius:4px 17px 17px 17px;width:fit-content;max-width:92%;margin:0 0 8px;font-size:15px}",
+    "#neuria-companion .actions,#neuria-companion .rename{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}",
+    "#neuria-companion .rename input{border:1px solid #9675ba;border-radius:8px;background:white;color:#25173e;padding:8px;min-width:120px}",
+    "#neuria-companion button:focus-visible,#neuria-companion-nav button:focus-visible{outline:2px solid #9a6fe0;outline-offset:2px}",
+    "body[data-neuria-companion-open] main #feed{min-height:0!important;padding:8px 0 12px!important}",
+    "body[data-neuria-companion-open] #feed:empty:before{content:none!important}",
+    "body[data-neuria-companion-open] #feed .bot{color:#291b43!important;background:#ebe4f6!important;border-color:#d6c6ec!important}",
+    "body[data-neuria-companion-open] #feed .me{color:white!important;background:#6845a5!important}",
+    "body[data-neuria-companion-open] main > form{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important;margin:0!important;padding:6px 8px!important;background:#fff!important;border:1px solid #d4c6e6!important;border-radius:20px!important;box-shadow:none!important;width:100%!important}",
+    "body[data-neuria-companion-open] main > form > :not(#message):not(#send){display:none!important}",
+    "body[data-neuria-companion-open] main > form > #message{flex:1 1 0%!important;width:auto!important;min-width:0!important;color:#25173e!important;background:transparent!important;border:0!important}",
+    "body[data-neuria-companion-open] main > form > #send{flex:0 0 auto!important;min-width:0!important;width:auto!important;margin:0!important;padding:8px 12px!important;color:white!important;background:#573392!important;border:0!important;border-radius:12px!important;box-shadow:none!important}",
+    "body[data-neuria-companion-open] #neuria-companion-nav{background:#fff!important;border-color:#ded5ee!important}",
+    "body[data-neuria-companion-open] #neuria-companion-nav button{color:#3a2a54!important}",
+    "body[data-neuria-companion-open] #neuria-companion-nav button[aria-current='true']{background:#e8ddf6!important;color:#3b205f!important}"
   ].join("\n");
   document.head.append(style);
 
@@ -41,9 +54,9 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   panel.id="neuria-companion";
   panel.hidden=true;
   panel.setAttribute("aria-labelledby","neuria-companion-name");
-  panel.innerHTML='<div class="identity"><span class="avatar" aria-hidden="true">✦</span><h2 id="neuria-companion-name"></h2></div><p>Une question, un projet à organiser ou une idée à développer ? Écris-moi ici.</p><div class="actions"><button type="button" data-talk>Écrire un message</button><button type="button" data-voice>Conversation vocale</button><button type="button" data-rename>Personnaliser le nom</button></div><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
+  panel.innerHTML='<div class="identity"><div class="avatar" aria-hidden="true"><span>✦</span></div><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Comment je peux t’aider aujourd’hui ?</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
   feed.before(panel);
-  const title=panel.querySelector("h2");
+  const title=panel.querySelector("[data-rename]");
   const rename=panel.querySelector(".rename");
   const nameInput=rename.querySelector("input");
   title.textContent=name;
@@ -67,7 +80,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     recognition=null;
     listen?.abort();
     synth?.cancel();
-    voice.textContent="Conversation vocale";
+    voice.textContent="Parler";
+    voice.setAttribute("aria-label","Conversation vocale");
     voice.setAttribute("aria-pressed","false");
     if(message)setStatus(message);
   }
@@ -150,7 +164,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     language=document.querySelector("#aiLanguage")?.value||"fr-FR";
     active=true;
     session++;
-    voice.textContent="Terminer la conversation";
+    voice.textContent="Terminer";
+    voice.setAttribute("aria-label","Terminer la conversation");
     voice.setAttribute("aria-pressed","true");
     listen();
   };
@@ -161,7 +176,6 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     speak(lastReply,()=>setStatus("Lecture terminée."));
   };
   window.addEventListener("pagehide",()=>stop());
-  panel.querySelector("[data-talk]").onclick=()=>input.focus();
   panel.querySelector("[data-rename]").onclick=()=>{
     rename.hidden=false;
     nameInput.value=name;
@@ -173,6 +187,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     name=nameInput.value.trim()||defaultName;
     try{localStorage.setItem(nameKey,name)}catch{}
     title.textContent=name;
+    input.placeholder="Écris à "+name;
     rename.hidden=true;
     panel.querySelector("[data-rename]").focus();
   }
@@ -202,7 +217,14 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     assistant.setAttribute("aria-expanded",String(open));
     assistant.setAttribute("aria-current",String(open));
     home.setAttribute("aria-current",String(!open));
-    if(open)panel.scrollIntoView({block:"nearest"});
+    if(open){
+      if(isWork())document.getElementById("neuriaMessageMode")?.click();
+      input.placeholder="Écris à "+name;
+      panel.scrollIntoView({block:"start"});
+    }else{
+      input.placeholder=isWork()?"Demander une tâche à NEURIA Work…":"Demandez à NEURIA…";
+    }
+    try{sessionStorage.setItem("neuria-companion-open",open?"yes":"no")}catch{}
   }
   const home=button("⌂","Accueil",()=>{showAssistant(false);input.focus()});
   home.setAttribute("aria-current","true");
@@ -210,6 +232,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   assistant.setAttribute("aria-controls",panel.id);
   assistant.setAttribute("aria-expanded","false");
   button("▤","Discussions",()=>{showAssistant(false);menuToggle.click()});
-  button("▦","Outils",()=>toolsToggle.click());
+  button("▦","Outils",event=>{event.stopPropagation();showAssistant(false);toolsToggle.click()});
   document.body.append(nav);
+  try{if(sessionStorage.getItem("neuria-companion-open")==="yes")showAssistant(true)}catch{}
 })();`;
