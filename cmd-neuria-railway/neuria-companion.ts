@@ -19,7 +19,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "#neuria-companion-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(100%,560px);box-sizing:border-box;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));background:#191229f5;border:1px solid #705994;border-radius:20px 20px 0 0}",
     "body #neuria-companion-nav button{min-height:48px;display:grid;place-items:center;gap:2px;padding:4px 2px!important;background:transparent!important;color:#e5d7fa!important;border:0!important;box-shadow:none!important;border-radius:12px!important;font:600 12px system-ui!important}",
     "body #neuria-companion-nav button[aria-current='true']{background:#402962!important;color:white!important}",
-    "#neuria-companion-nav button span:first-child{font-size:20px;line-height:1}",
+    "#neuria-companion-nav svg{display:block;width:27px;height:27px;pointer-events:none}",
+    "#neuria-companion-nav button[aria-current='true'] .home-icon{fill:currentColor}",
     "#neuria-companion[hidden],#neuria-companion [hidden]{display:none!important}",
     "body[data-neuria-companion-open]{background:#f7f5fc!important;color:#25173e!important}",
     "body[data-neuria-companion-open]::before,body[data-neuria-companion-open] > header,body[data-neuria-companion-open] #cmd-world-language-root,body[data-neuria-companion-open] main > aside{display:none!important}",
@@ -197,15 +198,18 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   const nav=document.createElement("nav");
   nav.id="neuria-companion-nav";
   nav.setAttribute("aria-label","Navigation rapide NEURIA");
+  const icons={
+    home:'<path class="home-icon" fill-rule="evenodd" d="M3.3 10.1 10.6 4a2.1 2.1 0 0 1 2.8 0l7.3 6.1v8.4a1.8 1.8 0 0 1-1.8 1.8h-4.1v-5a2.8 2.8 0 0 0-5.6 0v5H5.1a1.8 1.8 0 0 1-1.8-1.8Z"/>',
+    assistant:'<path d="M5 8.3 7 4.9l3.8-.8 2-1.4 4 1.6 2 3.2 2 2.3-.4 4-2.1 2.2-1.3 3.4-3.5 1.4-3.7-1.1-3.5-.8L4 15l-1-3.6Z"/><path d="M8 11.6q1.5-2 3 0m3-1q1.5-2 3 0"/>',
+    discussions:'<rect x="3.3" y="7" width="12.2" height="13.8" rx="2.8" transform="rotate(-8 9.4 13.9)"/><path d="m9.2 6.9.9-2.7a2.5 2.5 0 0 1 3.1-1.6l6.5 2.1a2.5 2.5 0 0 1 1.6 3.1l-2.8 8.7a2.5 2.5 0 0 1-2.6 1.7"/>',
+    tools:'<circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/>'
+  };
   function button(icon,label,action){
     const button=document.createElement("button");
     button.type="button";
-    const glyph=document.createElement("span");
-    glyph.setAttribute("aria-hidden","true");
-    glyph.textContent=icon;
-    const caption=document.createElement("span");
-    caption.textContent=label;
-    button.append(glyph,caption);
+    button.setAttribute("aria-label",label);
+    button.title=label;
+    button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[icon]+'</svg>';
     button.onclick=action;
     nav.append(button);
     return button;
@@ -226,13 +230,13 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     }
     try{sessionStorage.setItem("neuria-companion-open",open?"yes":"no")}catch{}
   }
-  const home=button("⌂","Accueil",()=>{showAssistant(false);input.focus()});
+  const home=button("home","Accueil",()=>{showAssistant(false);input.focus()});
   home.setAttribute("aria-current","true");
-  const assistant=button("✦","Assistant",()=>showAssistant(panel.hidden));
+  const assistant=button("assistant","Assistant",()=>showAssistant(panel.hidden));
   assistant.setAttribute("aria-controls",panel.id);
   assistant.setAttribute("aria-expanded","false");
-  button("▤","Discussions",()=>{showAssistant(false);menuToggle.click()});
-  button("▦","Outils",event=>{event.stopPropagation();showAssistant(false);toolsToggle.click()});
+  button("discussions","Discussions",()=>{showAssistant(false);menuToggle.click()});
+  button("tools","Outils",event=>{event.stopPropagation();showAssistant(false);toolsToggle.click()});
   document.body.append(nav);
   try{if(sessionStorage.getItem("neuria-companion-open")==="yes")showAssistant(true)}catch{}
 })();`;
