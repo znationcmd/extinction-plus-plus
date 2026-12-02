@@ -30,6 +30,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     ".neuria-dot-avatar{position:relative;display:grid;place-items:center;isolation:isolate;width:88px;height:78px;filter:drop-shadow(0 7px 8px #55387f32)}",
     ".neuria-dot-avatar .avatar-body{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,var(--dot-color,#ba9de7) 63%,color-mix(in srgb,var(--dot-color,#ba9de7),#3b2468 30%) 92%);-webkit-mask:var(--dot-mask) center / contain no-repeat;mask:var(--dot-mask) center / contain no-repeat}",
     ".neuria-dot-avatar .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
+    ".neuria-dot-avatar[data-shape='moon'] .avatar-face{transform:translate(-20%,28%) scale(.75)}",
+    ".neuria-dot-avatar[data-shape='sun'] .avatar-face{transform:translateY(4%)}",
     ".neuria-dot-avatar .avatar-face i{display:block;width:9px;height:13px;border-radius:50%;background:#302046;box-shadow:inset 1px 2px 2px #ffffff38}",
     ".neuria-dot-avatar[data-eyes='smile'] .avatar-face i{height:8px;background:transparent;border:2px solid #302046;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:none}",
     ".neuria-dot-avatar[data-eyes='dots'] .avatar-face i{height:9px}",
@@ -93,7 +95,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   feed.before(panel);
   const appearanceKey="cmd-neuria-dot-appearance";
   const choices={
-    shape:{label:"Forme",options:{orb:"Nuage",round:"Rond",triangle:"Triangle",capsule:"Capsule",frog:"Grenouille",heart:"Cœur",butterfly:"Papillon",sprout:"Bourgeon",flower:"Fleur"}},
+    shape:{label:"Forme",options:{orb:"Nuage",round:"Rond",triangle:"Triangle",capsule:"Capsule",frog:"Grenouille",heart:"Cœur",butterfly:"Papillon",sprout:"Bourgeon",flower:"Fleur",moon:"Lune",sun:"Soleil"}},
     color:{label:"Couleur",options:{lilac:"Lilas",pearl:"Perle",pink:"Rose",violet:"Violet",blue:"Bleu",sky:"Ciel",mint:"Menthe",amber:"Ambre"}},
     eyes:{label:"Yeux",options:{oval:"Ovales",smile:"Souriants",dots:"Ronds"}},
     glasses:{label:"Lunettes",options:{none:"Sans lunettes",round:"Rondes",sun:"Soleil"}},
@@ -108,7 +110,9 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     heart:"M50 27C35 7 9 15 8 37C7 51 24 71 38 86C46 94 54 94 62 86C76 71 93 51 92 37C91 15 65 7 50 27Z",
     butterfly:"M50 31C18 8 1 27 15 49C-1 67 18 90 39 79L50 71L61 79C82 90 101 67 85 49C99 27 82 8 50 31Z",
     sprout:"M42 25C31 12 46 2 53 16C65 2 79 14 67 28C86 37 94 57 84 75C73 96 38 101 20 80C3 60 17 31 42 25Z",
-    flower:"M40 11C46 4 56 4 62 12C73 9 82 15 84 25C95 27 99 39 94 48C102 57 97 70 87 73C87 86 75 92 65 88C58 99 45 100 37 90C25 96 15 86 15 76C3 71 0 60 7 50C0 40 6 29 17 26C17 16 28 9 40 11Z"
+    flower:"M40 11C46 4 56 4 62 12C73 9 82 15 84 25C95 27 99 39 94 48C102 57 97 70 87 73C87 86 75 92 65 88C58 99 45 100 37 90C25 96 15 86 15 76C3 71 0 60 7 50C0 40 6 29 17 26C17 16 28 9 40 11Z",
+    moon:"M68 8C32-2 7 24 7 52C7 78 26 94 51 94C69 94 85 85 93 71C77 77 63 71 54 62C41 49 43 26 68 8Z",
+    sun:"M45 8Q50 2 55 8L61 21Q64 25 69 24L84 21Q92 20 91 28L88 43Q87 48 91 51L96 56Q100 61 94 66L79 72Q74 74 74 79L73 91Q72 98 65 95L53 88Q50 86 47 88L35 95Q28 98 27 91L26 79Q26 74 21 72L6 66Q0 61 4 56L9 51Q13 48 12 43L9 28Q8 20 16 21L31 24Q36 25 39 21Z"
   };
   const maskUrls=Object.fromEntries(Object.entries(silhouettes).map(([name,path])=>[
     name,'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="'+path+'"/></svg>')+'")'
