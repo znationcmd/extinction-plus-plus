@@ -27,10 +27,35 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "body[data-neuria-companion-open] > main{width:min(100%,640px)!important;box-sizing:border-box;min-height:calc(100dvh - var(--neuria-dock-height));padding:max(12px,env(safe-area-inset-top,0px)) 16px 8px!important}",
     "#neuria-companion{margin:0;padding:16px 0 4px;color:#25173e}",
     "#neuria-companion .identity{position:relative;display:grid;justify-items:center;gap:10px;padding:4px 0 16px}",
-    "#neuria-companion .avatar{position:relative;display:grid;place-items:center;width:88px;height:78px;border:1px solid #ac91d3;border-radius:49% 49% 44% 43% / 56% 55% 40% 40%;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,#e6d7f9 24%,#ba9de7 63%,#9874ce 85%);box-shadow:inset -6px -9px 13px #65429730,0 8px 17px #9071ba37}",
-    "#neuria-companion .avatar::after{content:'';position:absolute;inset:auto 11px 9px;width:11px;height:4px;border-radius:100%;background:#e8cfff9c;transform:rotate(-18deg)}",
-    "#neuria-companion .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
-    "#neuria-companion .avatar-face i{display:block;width:9px;height:13px;border-radius:50%;background:#302046;box-shadow:inset 1px 2px 2px #ffffff38}",
+    ".neuria-dot-avatar{position:relative;display:grid;place-items:center;width:88px;height:78px;border:1px solid #ac91d3;border-radius:49% 49% 44% 43% / 56% 55% 40% 40%;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,var(--dot-color,#ba9de7) 63%,color-mix(in srgb,var(--dot-color,#ba9de7),#3b2468 30%) 92%);box-shadow:inset -6px -9px 13px #65429730,0 8px 17px #9071ba37}",
+    ".neuria-dot-avatar[data-shape='round']{border-radius:50%;aspect-ratio:1;height:auto}",
+    ".neuria-dot-avatar[data-shape='soft']{border-radius:38% 55% 43% 58% / 49% 50% 62% 47%}",
+    ".neuria-dot-avatar[data-shape='square']{border-radius:24%}",
+    ".neuria-dot-avatar[data-shape='triangle']{border-radius:14%;clip-path:polygon(50% 0,100% 92%,96% 100%,4% 100%,0 92%)}",
+    ".neuria-dot-avatar[data-shape='capsule']{border-radius:45px;height:60px}",
+    ".neuria-dot-avatar[data-shape='sprout']{border-radius:44% 44% 48% 48%;border-top:5px solid #fff9}",
+    ".neuria-dot-avatar .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
+    ".neuria-dot-avatar .avatar-face i{display:block;width:9px;height:13px;border-radius:50%;background:#302046;box-shadow:inset 1px 2px 2px #ffffff38}",
+    ".neuria-dot-avatar[data-eyes='smile'] .avatar-face i{height:8px;background:transparent;border:2px solid #302046;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:none}",
+    ".neuria-dot-avatar[data-eyes='dots'] .avatar-face i{height:9px}",
+    ".neuria-dot-avatar[data-glasses='round'] .avatar-face i,.neuria-dot-avatar[data-glasses='sun'] .avatar-face i{width:24px;height:21px;border:2px solid #261b36;border-radius:50%;background:#e8cfff8c;box-shadow:none}",
+    ".neuria-dot-avatar[data-glasses='sun'] .avatar-face i{border-radius:25% 25% 50% 50%;background:#251d34}",
+    ".neuria-dot-avatar:not([data-glasses='none']) .avatar-face::before{content:'';position:absolute;left:calc(50% - 7px);width:14px;height:2px;background:#261b36}",
+    ".neuria-dot-avatar[data-accessory='beret']::before,.neuria-dot-avatar[data-accessory='cap']::before{content:'';position:absolute;top:-9px;left:4%;width:81%;height:28%;border-radius:85% 50% 48% 37%;background:linear-gradient(155deg,#564167,#201729);transform:rotate(-13deg);z-index:1}",
+    ".neuria-dot-avatar[data-accessory='cap']::before{left:16%;width:78%;border-radius:65% 60% 22% 25%;background:linear-gradient(155deg,#8462b7,#442c71);transform:rotate(8deg)}",
+    "#neuria-companion [data-customize]{padding:4px!important;border:0!important;background:transparent!important}",
+    "#neuria-dot-editor{width:min(calc(100% - 28px),520px);max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;border:1px solid #bba8da;border-radius:22px;padding:20px;background:#f8f4ff;color:#281f3c;box-shadow:0 12px 40px #2c184d45}",
+    "#neuria-dot-editor::backdrop{background:#211834a8}",
+    "#neuria-dot-editor h2{margin:0 0 15px;font-size:21px}",
+    "#neuria-dot-editor .dot-preview{min-height:145px;display:grid;place-items:center;margin-bottom:12px;border-radius:14px;background:#eee6fa}",
+    "#neuria-dot-editor .dot-preview .neuria-dot-avatar{transform:scale(1.25)}",
+    "#neuria-dot-editor .dot-categories,#neuria-dot-editor .dot-options,#neuria-dot-editor .dot-footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}",
+    "#neuria-dot-editor .dot-options{min-height:52px}",
+    "#neuria-dot-editor .dot-footer{justify-content:flex-end;margin-top:20px}",
+    "body #neuria-dot-editor button{min-height:44px;background:white!important;color:#382357!important;border:1px solid #ccbbdf!important;box-shadow:none!important;border-radius:12px!important;font:600 13px system-ui!important;padding:8px 11px!important}",
+    "body #neuria-dot-editor button[aria-pressed='true'],body #neuria-dot-editor [data-apply]{background:#573392!important;color:white!important;border-color:#573392!important}",
+    "#neuria-dot-editor button:focus-visible{outline:2px solid #8a65b3;outline-offset:2px}",
+    "#neuria-dot-editor .dot-swatch{display:inline-block;width:15px;height:15px;border:1px solid #684b86;border-radius:50%;margin-right:6px;vertical-align:middle}",
     "body #neuria-companion button{background:#eee7fa!important;color:#352151!important;border:1px solid #d5c6e7!important;border-radius:12px!important;box-shadow:none!important;font:600 13px system-ui!important;padding:9px 12px!important;min-height:42px}",
     "body #neuria-companion [data-voice]{position:absolute;right:0;top:8px;background:#573392!important;color:white!important}",
     "body #neuria-companion [data-rename]{min-height:40px;background:#eee7fa!important;border-color:#d5c6e7!important;border-radius:999px!important;padding:6px 17px!important;font-size:18px!important;max-width:min(65vw,280px);overflow-wrap:anywhere}",
@@ -57,8 +82,92 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   panel.id="neuria-companion";
   panel.hidden=true;
   panel.setAttribute("aria-labelledby","neuria-companion-name");
-  panel.innerHTML='<div class="identity"><div class="avatar" aria-hidden="true"><span class="avatar-face"><i></i><i></i></span></div><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Je suis ton assistant dans CMD NEURIA. Tu peux m’écrire ou me parler.</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
+  panel.innerHTML='<div class="identity"><button type="button" data-customize aria-label="Personnaliser l’apparence de Dot"><span class="neuria-dot-avatar" aria-hidden="true"><span class="avatar-face"><i></i><i></i></span></span></button><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Je suis ton assistant dans CMD NEURIA. Tu peux m’écrire ou me parler.</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
   feed.before(panel);
+  const appearanceKey="cmd-neuria-dot-appearance";
+  const choices={
+    shape:{label:"Forme",options:{orb:"Goutte",round:"Rond",soft:"Galet",square:"Carré",triangle:"Triangle",capsule:"Capsule",sprout:"Bourgeon"}},
+    color:{label:"Couleur",options:{lilac:"Lilas",pearl:"Perle",pink:"Rose",violet:"Violet",blue:"Bleu",sky:"Ciel",mint:"Menthe",amber:"Ambre"}},
+    eyes:{label:"Yeux",options:{oval:"Ovales",smile:"Souriants",dots:"Ronds"}},
+    glasses:{label:"Lunettes",options:{none:"Sans lunettes",round:"Rondes",sun:"Soleil"}},
+    accessory:{label:"Accessoires",options:{none:"Sans accessoire",beret:"Béret",cap:"Casquette"}}
+  };
+  const colors={lilac:"#ba9de7",pearl:"#eee8f5",pink:"#e98db6",violet:"#9a6be6",blue:"#728de9",sky:"#75cee9",mint:"#7dcdc0",amber:"#e8ad64"};
+  const defaults={shape:"orb",color:"lilac",eyes:"oval",glasses:"none",accessory:"none"};
+  let appearance={...defaults};
+  try{
+    const saved=JSON.parse(localStorage.getItem(appearanceKey)||"null");
+    for(const key of Object.keys(choices)){
+      if(Object.hasOwn(choices[key].options,saved?.[key]))appearance[key]=saved[key];
+    }
+  }catch{}
+  const customize=panel.querySelector("[data-customize]");
+  const avatar=customize.firstElementChild;
+  const editor=document.createElement("dialog");
+  editor.id="neuria-dot-editor";
+  editor.setAttribute("aria-labelledby","neuria-dot-editor-title");
+  editor.innerHTML='<h2 id="neuria-dot-editor-title">Apparence de ton Dot</h2><div class="dot-preview" aria-label="Aperçu de l’avatar"></div><div class="dot-categories" role="group" aria-label="Catégorie"></div><div class="dot-options" role="group"></div><div class="dot-footer"><button type="button" data-close>Annuler</button><button type="button" data-apply>Enregistrer</button></div>';
+  document.body.append(editor);
+  const preview=avatar.cloneNode(true);
+  editor.querySelector(".dot-preview").append(preview);
+  const tabs=editor.querySelector(".dot-categories");
+  const options=editor.querySelector(".dot-options");
+  let draft, category;
+  function paint(element,look){
+    element.dataset.shape=look.shape;
+    element.dataset.eyes=look.eyes;
+    element.dataset.glasses=look.glasses;
+    element.dataset.accessory=look.accessory;
+    element.style.setProperty("--dot-color",colors[look.color]);
+  }
+  function renderOptions(){
+    const group=choices[category];
+    for(const button of tabs.children)button.setAttribute("aria-pressed",String(button.dataset.category===category));
+    options.setAttribute("aria-label",group.label);
+    options.replaceChildren();
+    for(const [key,label] of Object.entries(group.options)){
+      const button=document.createElement("button");
+      button.type="button";
+      button.setAttribute("aria-pressed",String(draft[category]===key));
+      if(category==="color"){
+        const swatch=document.createElement("span");
+        swatch.className="dot-swatch";
+        swatch.style.backgroundColor=colors[key];
+        button.append(swatch);
+      }
+      button.append(label);
+      button.onclick=()=>{
+        draft[category]=key;
+        for(const sibling of options.children)sibling.setAttribute("aria-pressed",String(sibling===button));
+        paint(preview,draft);
+      };
+      options.append(button);
+    }
+  }
+  for(const [key,group] of Object.entries(choices)){
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.category=key;
+    button.textContent=group.label;
+    button.onclick=()=>{category=key;renderOptions()};
+    tabs.append(button);
+  }
+  customize.onclick=()=>{
+    draft={...appearance};
+    category="shape";
+    renderOptions();
+    paint(preview,draft);
+    editor.showModal();
+  };
+  editor.querySelector("[data-close]").onclick=()=>editor.close();
+  editor.querySelector("[data-apply]").onclick=()=>{
+    appearance={...draft};
+    try{localStorage.setItem(appearanceKey,JSON.stringify(appearance))}catch{}
+    paint(avatar,appearance);
+    editor.close();
+  };
+  paint(avatar,appearance);
+
   const title=panel.querySelector("[data-rename]");
   const rename=panel.querySelector(".rename");
   const nameInput=rename.querySelector("input");
