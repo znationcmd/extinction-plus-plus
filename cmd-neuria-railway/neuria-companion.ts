@@ -27,13 +27,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "body[data-neuria-companion-open] > main{width:min(100%,640px)!important;box-sizing:border-box;min-height:calc(100dvh - var(--neuria-dock-height));padding:max(12px,env(safe-area-inset-top,0px)) 16px 8px!important}",
     "#neuria-companion{margin:0;padding:16px 0 4px;color:#25173e}",
     "#neuria-companion .identity{position:relative;display:grid;justify-items:center;gap:10px;padding:4px 0 16px}",
-    ".neuria-dot-avatar{position:relative;display:grid;place-items:center;width:88px;height:78px;border:1px solid #ac91d3;border-radius:49% 49% 44% 43% / 56% 55% 40% 40%;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,var(--dot-color,#ba9de7) 63%,color-mix(in srgb,var(--dot-color,#ba9de7),#3b2468 30%) 92%);box-shadow:inset -6px -9px 13px #65429730,0 8px 17px #9071ba37}",
-    ".neuria-dot-avatar[data-shape='round']{border-radius:50%;aspect-ratio:1;height:auto}",
-    ".neuria-dot-avatar[data-shape='soft']{border-radius:38% 55% 43% 58% / 49% 50% 62% 47%}",
-    ".neuria-dot-avatar[data-shape='square']{border-radius:24%}",
-    ".neuria-dot-avatar[data-shape='triangle']{border-radius:14%;clip-path:polygon(50% 0,100% 92%,96% 100%,4% 100%,0 92%)}",
-    ".neuria-dot-avatar[data-shape='capsule']{border-radius:45px;height:60px}",
-    ".neuria-dot-avatar[data-shape='sprout']{border-radius:44% 44% 48% 48%;border-top:5px solid #fff9}",
+    ".neuria-dot-avatar{position:relative;display:grid;place-items:center;isolation:isolate;width:88px;height:78px;filter:drop-shadow(0 7px 8px #55387f32)}",
+    ".neuria-dot-avatar .avatar-body{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,var(--dot-color,#ba9de7) 63%,color-mix(in srgb,var(--dot-color,#ba9de7),#3b2468 30%) 92%);-webkit-mask:var(--dot-mask) center / contain no-repeat;mask:var(--dot-mask) center / contain no-repeat}",
     ".neuria-dot-avatar .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
     ".neuria-dot-avatar .avatar-face i{display:block;width:9px;height:13px;border-radius:50%;background:#302046;box-shadow:inset 1px 2px 2px #ffffff38}",
     ".neuria-dot-avatar[data-eyes='smile'] .avatar-face i{height:8px;background:transparent;border:2px solid #302046;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:none}",
@@ -57,8 +52,11 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "#neuria-dot-editor::backdrop{background:#211834a8}",
     "#neuria-dot-editor h2{margin:0 0 15px;font-size:21px}",
     "#neuria-dot-editor .dot-preview{min-height:145px;display:grid;place-items:center;margin-bottom:12px;border-radius:14px;background:#eee6fa}",
-    "#neuria-dot-editor .dot-preview .neuria-dot-avatar{transform:scale(1.25)}",
+    "#neuria-dot-editor .dot-preview .neuria-dot-avatar{width:128px;height:110px}",
     "#neuria-dot-editor .dot-categories,#neuria-dot-editor .dot-options,#neuria-dot-editor .dot-footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}",
+    "#neuria-dot-editor .dot-options[data-category='shape']{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+    "body #neuria-dot-editor .dot-options[data-category='shape'] button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:76px;padding:5px!important}",
+    "#neuria-dot-editor .dot-shape-icon{display:block;width:40px;height:40px;fill:currentColor}",
     "#neuria-dot-editor .dot-options{min-height:52px}",
     "#neuria-dot-editor .dot-footer{justify-content:flex-end;margin-top:20px}",
     "body #neuria-dot-editor button{min-height:44px;background:white!important;color:#382357!important;border:1px solid #ccbbdf!important;box-shadow:none!important;border-radius:12px!important;font:600 13px system-ui!important;padding:8px 11px!important}",
@@ -91,21 +89,37 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   panel.id="neuria-companion";
   panel.hidden=true;
   panel.setAttribute("aria-labelledby","neuria-companion-name");
-  panel.innerHTML='<div class="identity"><button type="button" data-customize aria-label="Personnaliser l’apparence de Dot"><span class="neuria-dot-avatar" aria-hidden="true"><span class="avatar-face"><i></i><i></i></span></span></button><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Je suis ton assistant dans CMD NEURIA. Tu peux m’écrire ou me parler.</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
+  panel.innerHTML='<div class="identity"><button type="button" data-customize aria-label="Personnaliser l’apparence de Dot"><span class="neuria-dot-avatar" aria-hidden="true"><span class="avatar-body"></span><span class="avatar-face"><i></i><i></i></span></span></button><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Je suis ton assistant dans CMD NEURIA. Tu peux m’écrire ou me parler.</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
   feed.before(panel);
   const appearanceKey="cmd-neuria-dot-appearance";
   const choices={
-    shape:{label:"Forme",options:{orb:"Goutte",round:"Rond",soft:"Galet",square:"Carré",triangle:"Triangle",capsule:"Capsule",sprout:"Bourgeon"}},
+    shape:{label:"Forme",options:{orb:"Nuage",round:"Rond",triangle:"Triangle",capsule:"Capsule",frog:"Grenouille",heart:"Cœur",butterfly:"Papillon",sprout:"Bourgeon",flower:"Fleur"}},
     color:{label:"Couleur",options:{lilac:"Lilas",pearl:"Perle",pink:"Rose",violet:"Violet",blue:"Bleu",sky:"Ciel",mint:"Menthe",amber:"Ambre"}},
     eyes:{label:"Yeux",options:{oval:"Ovales",smile:"Souriants",dots:"Ronds"}},
     glasses:{label:"Lunettes",options:{none:"Sans lunettes",round:"Rondes",sun:"Soleil"}},
     accessory:{label:"Accessoires",options:{none:"Sans accessoire",beret:"Béret",cap:"Casquette"}}
   };
+  const silhouettes={
+    orb:"M39 11C48 4 59 7 66 15C81 12 92 25 89 39C101 48 98 66 84 73C81 91 61 98 47 88C30 96 13 83 16 66C1 55 6 36 21 29C22 21 29 13 39 11Z",
+    round:"M50 7a43 43 0 1 1 0 86a43 43 0 1 1 0-86Z",
+    triangle:"M38 17C44 7 56 7 62 17L92 72C98 83 90 91 79 91H21C10 91 2 83 8 72Z",
+    capsule:"M32 23H68a27 27 0 0 1 0 54H32a27 27 0 0 1 0-54Z",
+    frog:"M15 38C9 23 19 10 32 14C39 16 42 21 43 27H57C58 18 65 13 73 13C86 13 91 24 86 37C104 55 93 86 70 87H30C7 87-4 57 15 38Z",
+    heart:"M50 27C35 7 9 15 8 37C7 51 24 71 38 86C46 94 54 94 62 86C76 71 93 51 92 37C91 15 65 7 50 27Z",
+    butterfly:"M50 31C18 8 1 27 15 49C-1 67 18 90 39 79L50 71L61 79C82 90 101 67 85 49C99 27 82 8 50 31Z",
+    sprout:"M42 25C31 12 46 2 53 16C65 2 79 14 67 28C86 37 94 57 84 75C73 96 38 101 20 80C3 60 17 31 42 25Z",
+    flower:"M40 11C46 4 56 4 62 12C73 9 82 15 84 25C95 27 99 39 94 48C102 57 97 70 87 73C87 86 75 92 65 88C58 99 45 100 37 90C25 96 15 86 15 76C3 71 0 60 7 50C0 40 6 29 17 26C17 16 28 9 40 11Z"
+  };
+  const maskUrls=Object.fromEntries(Object.entries(silhouettes).map(([name,path])=>[
+    name,'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="'+path+'"/></svg>')+'")'
+  ]));
   const colors={lilac:"#ba9de7",pearl:"#eee8f5",pink:"#e98db6",violet:"#9a6be6",blue:"#728de9",sky:"#75cee9",mint:"#7dcdc0",amber:"#e8ad64"};
   const defaults={shape:"orb",color:"lilac",eyes:"oval",glasses:"none",accessory:"none"};
   let appearance={...defaults};
   try{
     const saved=JSON.parse(localStorage.getItem(appearanceKey)||"null");
+    if(saved?.shape==="soft")saved.shape="orb";
+    if(saved?.shape==="square")saved.shape="capsule";
     for(const key of Object.keys(choices)){
       if(Object.hasOwn(choices[key].options,saved?.[key]))appearance[key]=saved[key];
     }
@@ -128,16 +142,21 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     element.dataset.glasses=look.glasses;
     element.dataset.accessory=look.accessory;
     element.style.setProperty("--dot-color",colors[look.color]);
+    element.style.setProperty("--dot-mask",maskUrls[look.shape]);
   }
   function renderOptions(){
     const group=choices[category];
     for(const button of tabs.children)button.setAttribute("aria-pressed",String(button.dataset.category===category));
     options.setAttribute("aria-label",group.label);
+    options.dataset.category=category;
     options.replaceChildren();
     for(const [key,label] of Object.entries(group.options)){
       const button=document.createElement("button");
       button.type="button";
       button.setAttribute("aria-pressed",String(draft[category]===key));
+      if(category==="shape"){
+        button.innerHTML='<svg class="dot-shape-icon" viewBox="0 0 100 100" aria-hidden="true"><path d="'+silhouettes[key]+'"/></svg>';
+      }
       if(category==="color"){
         const swatch=document.createElement("span");
         swatch.className="dot-swatch";
