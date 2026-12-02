@@ -43,6 +43,15 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     ".neuria-dot-avatar:not([data-glasses='none']) .avatar-face::before{content:'';position:absolute;left:calc(50% - 7px);width:14px;height:2px;background:#261b36}",
     ".neuria-dot-avatar[data-accessory='beret']::before,.neuria-dot-avatar[data-accessory='cap']::before{content:'';position:absolute;top:-9px;left:4%;width:81%;height:28%;border-radius:85% 50% 48% 37%;background:linear-gradient(155deg,#564167,#201729);transform:rotate(-13deg);z-index:1}",
     ".neuria-dot-avatar[data-accessory='cap']::before{left:16%;width:78%;border-radius:65% 60% 22% 25%;background:linear-gradient(155deg,#8462b7,#442c71);transform:rotate(8deg)}",
+    ".neuria-dot-avatar{animation:neuria-dot-float 3.8s ease-in-out infinite}",
+    ".neuria-dot-avatar[data-glasses='none'] .avatar-face i{animation:neuria-dot-blink 5.2s ease-in-out infinite}",
+    ".neuria-dot-avatar[data-motion='listening']{animation:neuria-dot-listen 1.8s ease-in-out infinite}",
+    ".neuria-dot-avatar[data-motion='speaking']{animation:neuria-dot-speak .65s ease-in-out infinite}",
+    "@keyframes neuria-dot-float{0%,100%{translate:0 0}50%{translate:0 -4px}}",
+    "@keyframes neuria-dot-blink{0%,89%,95%,100%{scale:1 1}92%{scale:1 .13}}",
+    "@keyframes neuria-dot-listen{0%,100%{translate:0 -2px;rotate:-3deg}50%{translate:0 -4px;rotate:1deg}}",
+    "@keyframes neuria-dot-speak{0%,100%{scale:1 1}50%{scale:1.04 .96}}",
+    "@media(prefers-reduced-motion:reduce){.neuria-dot-avatar,.neuria-dot-avatar[data-glasses='none'] .avatar-face i{animation:none!important}}",
     "#neuria-companion [data-customize]{padding:4px!important;border:0!important;background:transparent!important}",
     "#neuria-dot-editor{width:min(calc(100% - 28px),520px);max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;border:1px solid #bba8da;border-radius:22px;padding:20px;background:#f8f4ff;color:#281f3c;box-shadow:0 12px 40px #2c184d45}",
     "#neuria-dot-editor::backdrop{background:#211834a8}",
@@ -186,6 +195,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   const setStatus=text=>{voiceStatus.textContent=text};
   function stop(message){
     active=false;
+    avatar.dataset.motion="idle";
     session++;
     pending=null;
     const listen=recognition;
@@ -214,6 +224,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
         return;
       }
       sent=true;
+      avatar.dataset.motion="idle";
       input.value=transcript;
       setStatus("NEURIA prépare sa réponse…");
       composer.requestSubmit(send||undefined);
@@ -227,14 +238,19 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
       recognition=null;
       if(active&&!sent)stop("Aucune phrase détectée. Appuie pour reprendre.");
     };
-    try{current.start();setStatus("Je t’écoute…")}
+    try{current.start();avatar.dataset.motion="listening";setStatus("Je t’écoute…")}
     catch{stop("Le microphone n’a pas pu démarrer. Appuie pour réessayer.")}
   }
   function speak(text,next){
     const currentSession=session;
     const utterance=new Utterance(text);
     utterance.lang=language;
-    utterance.onend=()=>{if(currentSession===session)next?.()};
+    utterance.onstart=()=>{if(currentSession===session)avatar.dataset.motion="speaking"};
+    utterance.onend=()=>{
+      if(currentSession!==session)return;
+      avatar.dataset.motion="idle";
+      next?.();
+    };
     utterance.onerror=()=>{
       if(currentSession!==session)return;
       stop("La lecture automatique a été interrompue. Appuie sur Écouter la réponse.");
