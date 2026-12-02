@@ -28,7 +28,12 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "#neuria-companion{margin:0;padding:16px 0 4px;color:#25173e}",
     "#neuria-companion .identity{position:relative;display:grid;justify-items:center;gap:10px;padding:4px 0 16px}",
     ".neuria-dot-avatar{position:relative;display:grid;place-items:center;isolation:isolate;width:88px;height:78px;filter:drop-shadow(0 7px 8px #55387f32)}",
-    ".neuria-dot-avatar .avatar-body{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,var(--dot-color,#ba9de7) 63%,color-mix(in srgb,var(--dot-color,#ba9de7),#3b2468 30%) 92%);-webkit-mask:var(--dot-mask) center / contain no-repeat;mask:var(--dot-mask) center / contain no-repeat}",
+    ".neuria-dot-avatar .avatar-body{position:absolute;inset:0;z-index:-1;--dot-base:var(--dot-color,#ba9de7);--dot-light:color-mix(in srgb,var(--dot-base),white 54%);--dot-shadow:color-mix(in srgb,var(--dot-base),#241832 43%);background:var(--dot-surface);--dot-surface:radial-gradient(ellipse at 30% 20%,#fff9 0%,transparent 34%),radial-gradient(ellipse at 77% 86%,var(--dot-shadow),transparent 52%),radial-gradient(ellipse at 35% 31%,var(--dot-light),var(--dot-base) 58%,var(--dot-shadow) 98%);-webkit-mask:var(--dot-mask) center / contain no-repeat;mask:var(--dot-mask) center / contain no-repeat}",
+    ".neuria-dot-avatar[data-texture='matte'] .avatar-body{--dot-surface:radial-gradient(ellipse at 32% 26%,var(--dot-light),var(--dot-base) 66%,var(--dot-shadow) 100%)}",
+    ".neuria-dot-avatar[data-texture='gel'] .avatar-body{--dot-surface:radial-gradient(ellipse at 28% 22%,#fff 0%,#fffc 6%,transparent 19%),radial-gradient(ellipse at 70% 83%,#fffa,transparent 23%),radial-gradient(ellipse at 44% 36%,var(--dot-light),var(--dot-base) 47%,var(--dot-shadow) 70%,var(--dot-base) 98%)}",
+    ".neuria-dot-avatar[data-texture='metal'] .avatar-body{--dot-surface:radial-gradient(ellipse at 23% 26%,#fff9,transparent 31%),linear-gradient(131deg,var(--dot-shadow) 4%,var(--dot-base) 26%,var(--dot-light) 38%,#fff 44%,var(--dot-shadow) 52%,var(--dot-base) 69%,var(--dot-light) 84%,var(--dot-shadow) 100%)}",
+    ".neuria-dot-avatar[data-texture='stone'] .avatar-body{--dot-surface:radial-gradient(circle,#24183240 10%,transparent 44%) 0 0/5px 7px,radial-gradient(circle,#fffa 8%,transparent 39%) 1px 3px/7px 11px,radial-gradient(ellipse at 35% 29%,var(--dot-light),var(--dot-base) 68%,var(--dot-shadow) 100%)}",
+    ".neuria-dot-avatar[data-texture='marble'] .avatar-body{--dot-surface:radial-gradient(ellipse at 25% 19%,#fff8,transparent 40%),repeating-linear-gradient(123deg,transparent 0 13%,#fff9 16%,transparent 18% 22%,#35265370 24%,transparent 27%),radial-gradient(ellipse at 38% 30%,var(--dot-light),var(--dot-base) 61%,var(--dot-shadow) 98%)}",
     ".neuria-dot-avatar .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
     ".neuria-dot-avatar[data-shape='moon'] .avatar-face{transform:translate(-20%,28%) scale(.75)}",
     ".neuria-dot-avatar[data-shape='sun'] .avatar-face{transform:translateY(4%)}",
@@ -64,6 +69,9 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "body #neuria-dot-editor button{min-height:44px;background:white!important;color:#382357!important;border:1px solid #ccbbdf!important;box-shadow:none!important;border-radius:12px!important;font:600 13px system-ui!important;padding:8px 11px!important}",
     "body #neuria-dot-editor button[aria-pressed='true'],body #neuria-dot-editor [data-apply]{background:#573392!important;color:white!important;border-color:#573392!important}",
     "#neuria-dot-editor button:focus-visible{outline:2px solid #8a65b3;outline-offset:2px}",
+    "#neuria-dot-editor .dot-custom-color{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;margin-top:4px}",
+    "#neuria-dot-editor .dot-custom-color input{width:48px;height:44px;background:white;border:1px solid #ccbbdf;border-radius:8px;padding:4px}",
+    "#neuria-dot-editor .dot-custom-color output{font:13px monospace;color:#4f3a64}",
     "#neuria-dot-editor .dot-swatch{display:inline-block;width:15px;height:15px;border:1px solid #684b86;border-radius:50%;margin-right:6px;vertical-align:middle}",
     "body #neuria-companion button{background:#eee7fa!important;color:#352151!important;border:1px solid #d5c6e7!important;border-radius:12px!important;box-shadow:none!important;font:600 13px system-ui!important;padding:9px 12px!important;min-height:42px}",
     "body #neuria-companion [data-voice]{position:absolute;right:0;top:8px;background:#573392!important;color:white!important}",
@@ -96,7 +104,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   const appearanceKey="cmd-neuria-dot-appearance";
   const choices={
     shape:{label:"Forme",options:{orb:"Nuage",round:"Rond",triangle:"Triangle",capsule:"Capsule",frog:"Grenouille",heart:"Cœur",butterfly:"Papillon",sprout:"Bourgeon",flower:"Fleur",moon:"Lune",sun:"Soleil"}},
-    color:{label:"Couleur",options:{lilac:"Lilas",pearl:"Perle",pink:"Rose",violet:"Violet",blue:"Bleu",sky:"Ciel",mint:"Menthe",amber:"Ambre"}},
+    color:{label:"Couleur",options:{lilac:"Lilas",pearl:"Perle",pink:"Rose",violet:"Violet",blue:"Bleu",sky:"Ciel",mint:"Menthe",amber:"Ambre",red:"Rouge",coral:"Corail",orange:"Orange",gold:"Or",lime:"Citron vert",forest:"Forêt",teal:"Turquoise",navy:"Bleu nuit",silver:"Argent",charcoal:"Anthracite"}},
+    texture:{label:"Texture",options:{satin:"Satin",matte:"Mat",gel:"Gel brillant",metal:"Métal",stone:"Pierre",marble:"Marbre"}},
     eyes:{label:"Yeux",options:{oval:"Ovales",smile:"Souriants",dots:"Ronds"}},
     glasses:{label:"Lunettes",options:{none:"Sans lunettes",round:"Rondes",sun:"Soleil"}},
     accessory:{label:"Accessoires",options:{none:"Sans accessoire",beret:"Béret",cap:"Casquette"}}
@@ -117,8 +126,10 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   const maskUrls=Object.fromEntries(Object.entries(silhouettes).map(([name,path])=>[
     name,'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="'+path+'"/></svg>')+'")'
   ]));
-  const colors={lilac:"#ba9de7",pearl:"#eee8f5",pink:"#e98db6",violet:"#9a6be6",blue:"#728de9",sky:"#75cee9",mint:"#7dcdc0",amber:"#e8ad64"};
-  const defaults={shape:"orb",color:"lilac",eyes:"oval",glasses:"none",accessory:"none"};
+  const colors={lilac:"#ba9de7",pearl:"#eee8f5",pink:"#e98db6",violet:"#9a6be6",blue:"#728de9",sky:"#75cee9",mint:"#7dcdc0",amber:"#e8ad64",red:"#e04752",coral:"#f27b72",orange:"#e97631",gold:"#e2bd43",lime:"#a7ce45",forest:"#30705a",teal:"#31b9b1",navy:"#344666",silver:"#c1c9d6",charcoal:"#494250"};
+  const defaults={shape:"orb",color:"lilac",customColor:"#ba9de7",texture:"satin",eyes:"oval",glasses:"none",accessory:"none"};
+  const validHex=value=>typeof value==="string"&&/^#[a-f0-9]{6}$/i.test(value);
+  const selectedColor=look=>look.color==="custom"?look.customColor:colors[look.color];
   let appearance={...defaults};
   try{
     const saved=JSON.parse(localStorage.getItem(appearanceKey)||"null");
@@ -126,6 +137,10 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     if(saved?.shape==="square")saved.shape="capsule";
     for(const key of Object.keys(choices)){
       if(Object.hasOwn(choices[key].options,saved?.[key]))appearance[key]=saved[key];
+    }
+    if(validHex(saved?.customColor)){
+      appearance.customColor=saved.customColor;
+      if(saved.color==="custom")appearance.color="custom";
     }
   }catch{}
   const customize=panel.querySelector("[data-customize]");
@@ -145,7 +160,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     element.dataset.eyes=look.eyes;
     element.dataset.glasses=look.glasses;
     element.dataset.accessory=look.accessory;
-    element.style.setProperty("--dot-color",colors[look.color]);
+    element.dataset.texture=look.texture;
+    element.style.setProperty("--dot-color",selectedColor(look));
     element.style.setProperty("--dot-mask",maskUrls[look.shape]);
   }
   function renderOptions(){
@@ -174,6 +190,29 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
         paint(preview,draft);
       };
       options.append(button);
+    }
+    if(category==="color"){
+      const field=document.createElement("label");
+      field.className="dot-custom-color";
+      field.append("Couleur personnalisée");
+      const picker=document.createElement("input");
+      picker.type="color";
+      picker.value=selectedColor(draft);
+      const value=document.createElement("output");
+      value.textContent=picker.value;
+      picker.oninput=()=>{
+        if(!validHex(picker.value))return;
+        draft.color="custom";
+        draft.customColor=picker.value;
+        value.textContent=picker.value;
+        for(const button of options.querySelectorAll("button"))button.setAttribute("aria-pressed","false");
+        paint(preview,draft);
+      };
+      field.append(picker,value);
+      options.append(field);
+      for(const button of options.querySelectorAll("button")){
+        button.addEventListener("click",()=>{picker.value=selectedColor(draft);value.textContent=picker.value});
+      }
     }
   }
   for(const [key,group] of Object.entries(choices)){
