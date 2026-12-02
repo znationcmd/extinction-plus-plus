@@ -7,7 +7,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   if(!feed||!input||!composer||!menuToggle||!toolsToggle||document.getElementById("neuria-companion-nav"))return;
 
   const nameKey="cmd-neuria-companion-name";
-  const defaultName="NEURIA";
+  const defaultName="Dot";
   let name=defaultName;
   try{name=localStorage.getItem(nameKey)||defaultName}catch{}
 
@@ -27,11 +27,13 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     "body[data-neuria-companion-open] > main{width:min(100%,640px)!important;box-sizing:border-box;min-height:calc(100dvh - var(--neuria-dock-height));padding:max(12px,env(safe-area-inset-top,0px)) 16px 8px!important}",
     "#neuria-companion{margin:0;padding:16px 0 4px;color:#25173e}",
     "#neuria-companion .identity{position:relative;display:grid;justify-items:center;gap:10px;padding:4px 0 16px}",
-    "#neuria-companion .avatar{width:70px;height:70px;display:grid;place-items:center;border:1px solid #9170dd;border-radius:22px 10px 24px 12px;transform:rotate(-9deg);background:linear-gradient(150deg,#eee4ff,#a585eb 70%,#7240b7);color:#372057;box-shadow:0 10px 22px #8f63d844;font-size:30px}",
-    "#neuria-companion .avatar span{transform:rotate(9deg)}",
+    "#neuria-companion .avatar{position:relative;display:grid;place-items:center;width:88px;height:78px;border:1px solid #ac91d3;border-radius:49% 49% 44% 43% / 56% 55% 40% 40%;background:radial-gradient(ellipse at 29% 21%,#fff9ff 2%,#e6d7f9 24%,#ba9de7 63%,#9874ce 85%);box-shadow:inset -6px -9px 13px #65429730,0 8px 17px #9071ba37}",
+    "#neuria-companion .avatar::after{content:'';position:absolute;inset:auto 11px 9px;width:11px;height:4px;border-radius:100%;background:#e8cfff9c;transform:rotate(-18deg)}",
+    "#neuria-companion .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
+    "#neuria-companion .avatar-face i{display:block;width:9px;height:13px;border-radius:50%;background:#302046;box-shadow:inset 1px 2px 2px #ffffff38}",
     "body #neuria-companion button{background:#eee7fa!important;color:#352151!important;border:1px solid #d5c6e7!important;border-radius:12px!important;box-shadow:none!important;font:600 13px system-ui!important;padding:9px 12px!important;min-height:42px}",
     "body #neuria-companion [data-voice]{position:absolute;right:0;top:8px;background:#573392!important;color:white!important}",
-    "body #neuria-companion [data-rename]{min-height:32px;background:transparent!important;border-color:transparent!important;padding:4px 8px!important;font-size:19px!important;max-width:70%;overflow-wrap:anywhere}",
+    "body #neuria-companion [data-rename]{min-height:40px;background:#eee7fa!important;border-color:#d5c6e7!important;border-radius:999px!important;padding:6px 17px!important;font-size:18px!important;max-width:min(65vw,280px);overflow-wrap:anywhere}",
     "#neuria-companion h2{margin:0;font:700 22px system-ui;text-align:center;overflow-wrap:anywhere}",
     "#neuria-companion .intro{background:#ebe4f6;padding:12px 15px;border-radius:4px 17px 17px 17px;width:fit-content;max-width:92%;margin:0 0 8px;font-size:15px}",
     "#neuria-companion .actions,#neuria-companion .rename{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}",
@@ -55,7 +57,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   panel.id="neuria-companion";
   panel.hidden=true;
   panel.setAttribute("aria-labelledby","neuria-companion-name");
-  panel.innerHTML='<div class="identity"><div class="avatar" aria-hidden="true"><span>✦</span></div><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Comment je peux t’aider aujourd’hui ?</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
+  panel.innerHTML='<div class="identity"><div class="avatar" aria-hidden="true"><span class="avatar-face"><i></i><i></i></span></div><h2 id="neuria-companion-name"><button type="button" data-rename title="Changer le nom"></button></h2><button type="button" data-voice aria-label="Conversation vocale">Parler</button></div><p class="intro">Salut ! Je suis ton assistant dans CMD NEURIA. Tu peux m’écrire ou me parler.</p><div data-voice-panel hidden><p data-voice-status role="status"></p><div class="actions"><button type="button" data-repeat hidden>Écouter la réponse</button></div></div><div class="rename" hidden><label for="neuria-companion-input">Nom de l’assistant</label><input id="neuria-companion-input" maxlength="32" required><button type="button" data-save>Enregistrer</button><button type="button" data-cancel>Annuler</button></div>';
   feed.before(panel);
   const title=panel.querySelector("[data-rename]");
   const rename=panel.querySelector(".rename");
