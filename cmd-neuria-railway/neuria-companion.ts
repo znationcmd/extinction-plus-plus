@@ -34,6 +34,8 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     ".neuria-dot-avatar[data-texture='metal'] .avatar-body{--dot-surface:radial-gradient(ellipse at 23% 26%,#fff9,transparent 31%),linear-gradient(131deg,var(--dot-shadow) 4%,var(--dot-base) 26%,var(--dot-light) 38%,#fff 44%,var(--dot-shadow) 52%,var(--dot-base) 69%,var(--dot-light) 84%,var(--dot-shadow) 100%)}",
     ".neuria-dot-avatar[data-texture='stone'] .avatar-body{--dot-surface:radial-gradient(circle,#24183240 10%,transparent 44%) 0 0/5px 7px,radial-gradient(circle,#fffa 8%,transparent 39%) 1px 3px/7px 11px,radial-gradient(ellipse at 35% 29%,var(--dot-light),var(--dot-base) 68%,var(--dot-shadow) 100%)}",
     ".neuria-dot-avatar[data-texture='marble'] .avatar-body{--dot-surface:radial-gradient(ellipse at 25% 19%,#fff8,transparent 40%),repeating-linear-gradient(123deg,transparent 0 13%,#fff9 16%,transparent 18% 22%,#35265370 24%,transparent 27%),radial-gradient(ellipse at 38% 30%,var(--dot-light),var(--dot-base) 61%,var(--dot-shadow) 98%)}",
+    ".neuria-dot-avatar canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none}",
+    ".neuria-dot-avatar[data-rendered] .avatar-body{visibility:hidden}",
     ".neuria-dot-avatar .avatar-face{display:flex;align-items:center;gap:12px;padding-top:3px}",
     ".neuria-dot-avatar[data-shape='moon'] .avatar-face{transform:translate(-20%,28%) scale(.75)}",
     ".neuria-dot-avatar[data-shape='sun'] .avatar-face{transform:translateY(4%)}",
@@ -41,7 +43,7 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     ".neuria-dot-avatar[data-eyes='smile'] .avatar-face i{height:8px;background:transparent;border:2px solid #302046;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:none}",
     ".neuria-dot-avatar[data-eyes='dots'] .avatar-face i{height:9px}",
     ".neuria-dot-avatar[data-glasses='round'] .avatar-face i,.neuria-dot-avatar[data-glasses='sun'] .avatar-face i{width:24px;height:21px;border:2px solid #261b36;border-radius:50%;background:#e8cfff8c;box-shadow:none}",
-    ".neuria-dot-avatar[data-glasses='sun'] .avatar-face i{border-radius:25% 25% 50% 50%;background:#251d34}",
+    ".neuria-dot-avatar[data-glasses='sun'] .avatar-face i{border-radius:25% 25% 50% 50%;background:linear-gradient(145deg,#594d66 0%,#241c2f 46%,#16131d 90%);box-shadow:inset 0 1px 2px #fff3}",
     ".neuria-dot-avatar:not([data-glasses='none']) .avatar-face::before{content:'';position:absolute;left:calc(50% - 7px);width:14px;height:2px;background:#261b36}",
     ".neuria-dot-avatar[data-accessory='beret']::before,.neuria-dot-avatar[data-accessory='cap']::before{content:'';position:absolute;top:-9px;left:4%;width:81%;height:28%;border-radius:85% 50% 48% 37%;background:linear-gradient(155deg,#564167,#201729);transform:rotate(-13deg);z-index:1}",
     ".neuria-dot-avatar[data-accessory='cap']::before{left:16%;width:78%;border-radius:65% 60% 22% 25%;background:linear-gradient(155deg,#8462b7,#442c71);transform:rotate(8deg)}",
@@ -155,6 +157,117 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
   const tabs=editor.querySelector(".dot-categories");
   const options=editor.querySelector(".dot-options");
   let draft, category;
+  const surfaceSize=192;
+  const surfaces=new Map();
+  const frames=new WeakMap();
+  const finish={
+    satin:{gloss:24,highlight:.23},
+    matte:{gloss:12,highlight:.07},
+    gel:{gloss:62,highlight:.58},
+    metal:{gloss:37,highlight:.53},
+    stone:{gloss:9,highlight:.05},
+    marble:{gloss:34,highlight:.29}
+  };
+
+  function shapeSurface(shape){
+    if(surfaces.has(shape))return surfaces.get(shape);
+    const size=surfaceSize;
+    const mask=document.createElement("canvas");
+    mask.width=mask.height=size;
+    const context=mask.getContext("2d",{willReadFrequently:true});
+    context.scale(size/100,size/100);
+    context.fill(new Path2D(silhouettes[shape]));
+    const rgba=context.getImageData(0,0,size,size).data;
+    const opacity=new Uint8Array(size*size);
+    const depth=new Float32Array(opacity.length);
+    const distance=new Float32Array(opacity.length);
+    for(let i=0;i<opacity.length;i++){
+      opacity[i]=rgba[i*4+3];
+      distance[i]=opacity[i]>=128?size:0;
+    }
+    const diagonal=Math.SQRT2;
+    for(let y=1;y<size-1;y++){
+      for(let x=1;x<size-1;x++){
+        const i=y*size+x;
+        distance[i]=Math.min(distance[i],distance[i-1]+1,distance[i-size]+1,distance[i-size-1]+diagonal,distance[i-size+1]+diagonal);
+      }
+    }
+    for(let y=size-2;y>0;y--){
+      for(let x=size-2;x>0;x--){
+        const i=y*size+x;
+        distance[i]=Math.min(distance[i],distance[i+1]+1,distance[i+size]+1,distance[i+size-1]+diagonal,distance[i+size+1]+diagonal);
+        // A rounded rim blends into the thicker centre of each lobe.
+        const t=Math.max(0,distance[i]-.45);
+        depth[i]=Math.sqrt(t*(t+18))*.45;
+      }
+    }
+    const smoothed=new Float32Array(depth.length);
+    for(let y=1;y<size-1;y++){
+      for(let x=1;x<size-1;x++){
+        const i=y*size+x;
+        smoothed[i]=(4*depth[i]+2*(depth[i-1]+depth[i+1]+depth[i-size]+depth[i+size])+
+          depth[i-size-1]+depth[i-size+1]+depth[i+size-1]+depth[i+size+1])/16;
+      }
+    }
+    const surface={opacity,depth:smoothed};
+    surfaces.set(shape,surface);
+    return surface;
+  }
+
+  function renderBody(element,look){
+    if(typeof Path2D!=="function")return;
+    const size=surfaceSize;
+    const {opacity,depth}=shapeSurface(look.shape);
+    let canvas=element.querySelector("canvas");
+    if(!canvas){
+      canvas=document.createElement("canvas");
+      canvas.width=canvas.height=size;
+      element.append(canvas);
+    }
+    const context=canvas.getContext("2d");
+    if(!context)return;
+    const pixels=context.createImageData(size,size);
+    const hex=selectedColor(look).slice(1);
+    const channels=[0,2,4].map(offset=>Math.pow(parseInt(hex.slice(offset,offset+2),16)/255,2.2));
+    const {gloss,highlight}=finish[look.texture];
+    for(let y=1;y<size-1;y++){
+      for(let x=1;x<size-1;x++){
+        const i=y*size+x;
+        if(!opacity[i])continue;
+        // The normal comes from the actual local curvature, including between lobes.
+        const dx=(depth[i-1]-depth[i+1])*.5;
+        const dy=(depth[i-size]-depth[i+size])*.5;
+        const norm=Math.hypot(dx,dy,1);
+        const nx=dx/norm,ny=dy/norm,nz=1/norm;
+        const diffuse=Math.max(0,-.52*nx-.58*ny+.63*nz);
+        const bounce=Math.max(0,.66*nx+.61*ny+.42*nz);
+        const direct=Math.max(0,-.29*nx-.33*ny+.9*nz);
+        let light=.31+.76*diffuse+.22*bounce;
+        let specular=highlight*Math.pow(direct,gloss);
+        if(look.texture==="gel")specular+=.10*bounce**12;
+        if(look.texture==="metal"){
+          light*=.72+.34*Math.cos(8*(nx+ny));
+          specular+=.34*bounce**9;
+        }
+        if(look.texture==="stone"){
+          const grain=((x*73856093^y*19349663)>>>0)%71/70;
+          light*=.83+.28*grain;
+        }
+        if(look.texture==="marble"){
+          const vein=Math.sin(x*.078+y*.13+2*Math.sin(y*.067)+Math.cos(x*.06));
+          light*=.94+.23*vein**6;
+        }
+        const offset=i*4;
+        for(let c=0;c<3;c++){
+          pixels.data[offset+c]=255*Math.pow(Math.max(0,Math.min(1,channels[c]*light+specular)),1/2.2);
+        }
+        pixels.data[offset+3]=opacity[i];
+      }
+    }
+    context.putImageData(pixels,0,0);
+    element.setAttribute("data-rendered","");
+  }
+
   function paint(element,look){
     element.dataset.shape=look.shape;
     element.dataset.eyes=look.eyes;
@@ -163,6 +276,11 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
     element.dataset.texture=look.texture;
     element.style.setProperty("--dot-color",selectedColor(look));
     element.style.setProperty("--dot-mask",maskUrls[look.shape]);
+    const snapshot={...look};
+    cancelAnimationFrame(frames.get(element)||0);
+    frames.set(element,requestAnimationFrame(()=>{
+      try{renderBody(element,snapshot)}catch{element.removeAttribute("data-rendered");element.querySelector("canvas")?.remove()}
+    }));
   }
   function renderOptions(){
     const group=choices[category];
