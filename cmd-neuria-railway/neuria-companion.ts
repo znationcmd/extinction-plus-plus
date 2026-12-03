@@ -201,15 +201,32 @@ export const NEURIA_COMPANION_CLIENT = String.raw`(()=>{
         depth[i]=Math.sqrt(t*(t+18))*.45;
       }
     }
-    const smoothed=new Float32Array(depth.length);
-    for(let y=1;y<size-1;y++){
-      for(let x=1;x<size-1;x++){
-        const i=y*size+x;
-        smoothed[i]=(4*depth[i]+2*(depth[i-1]+depth[i+1]+depth[i-size]+depth[i+size])+
-          depth[i-size-1]+depth[i-size+1]+depth[i+size-1]+depth[i+size+1])/16;
+    // Blur the height field, not the silhouette, to smooth highlights across lobes.
+    const scratch=new Float32Array(depth.length);
+    const radius=7;
+    const diameter=radius*2+1;
+    for(let pass=0;pass<2;pass++){
+      for(let y=0;y<size;y++){
+        const row=y*size;
+        let sum=0;
+        for(let x=0;x<=radius;x++)sum+=depth[row+x];
+        for(let x=0;x<size;x++){
+          scratch[row+x]=sum/diameter;
+          if(x>=radius)sum-=depth[row+x-radius];
+          if(x+radius+1<size)sum+=depth[row+x+radius+1];
+        }
+      }
+      for(let x=0;x<size;x++){
+        let sum=0;
+        for(let y=0;y<=radius;y++)sum+=scratch[y*size+x];
+        for(let y=0;y<size;y++){
+          depth[y*size+x]=sum/diameter;
+          if(y>=radius)sum-=scratch[(y-radius)*size+x];
+          if(y+radius+1<size)sum+=scratch[(y+radius+1)*size+x];
+        }
       }
     }
-    const surface={opacity,depth:smoothed};
+    const surface={opacity,depth};
     surfaces.set(shape,surface);
     return surface;
   }
