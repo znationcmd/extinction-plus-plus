@@ -35,7 +35,8 @@ export const links = [
   ['/shop', 'Shop', ShoppingCart],
   ['/deliveries', 'Livraisons', PackageCheck],
   ['/coupons', 'Promos', Tags],
-  ['/battlepass-admin', 'Battle Pass', Trophy],
+  ['/avent', 'Calendrier de l’Avent', PackageCheck],
+  ['/battlepass-admin', 'Pass de combat', Trophy],
   ['/quests-admin', 'Quêtes', ClipboardList],
   ['/rp', 'RP', BriefcaseBusiness],
   ['/economy', 'Économie', Coins],
@@ -85,7 +86,7 @@ export const links = [
 const groups = [
   ['PARAMÈTRES',['/settings','/customization','/owner-config','/discord-module/messages']],
   ['ACCUEIL DES MEMBRES',['/whitelist','/groups','/select-discord','/discord-module/welcome','/discord-module/autoroles','/discord-module/verification']],
-  ['ENGAGEMENT',['/battlepass-admin','/quests-admin','/leaderboard','/economy','/discord-module/levels','/discord-module/invitations','/discord-module/reputation','/discord-module/tempvoice','/discord-module/infinity','/discord-module/suggestions']],
+  ['ENGAGEMENT',['/avent','/battlepass-admin','/quests-admin','/leaderboard','/economy','/discord-module/levels','/discord-module/invitations','/discord-module/reputation','/discord-module/tempvoice','/discord-module/infinity','/discord-module/suggestions']],
   ['SÉCURITÉ',['/interpol','/killfeed','/alarms','/discord-module/secureroles','/discord-module/moderation','/discord-module/automod','/discord-module/reports']],
   ['COMMUNICATION',['/tickets','/radio','/bunker-nasdas','/operations','/discord-module/giveaways','/discord-module/polls','/discord-module/embeds','/discord-module/snippets','/discord-module/social','/discord-module/recurring','/discord-module/statschannels','/discord-module/counters']],
   ['COMMUNAUTÉ',['/rp','/shop','/deliveries','/coupons','/stats','/discord-module/birthdays','/discord-module/customcommands','/discord-module/wordreactions','/discord-module/starboard','/discord-module/reactionroles']],

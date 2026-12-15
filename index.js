@@ -572,6 +572,31 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         if (server) items = items.filter(i=>String(i.serverId||i.server||'').toLowerCase()===server.toLowerCase());
         return interaction.reply({ ephemeral:true, content:items.length ? items.map(i=>`• **${i.id}** — ${i.name} — ${i.price} coins — ${i.server} / ${i.map}`).join('\n') : 'Aucun item.' });
       }
+      if (sub === 'recompense' || sub === 'retirer') {
+        const item = cfg.shop.find(row => row.id === interaction.options.getString('id', true));
+        if (!item || item.deliveryMode !== 'dayz_restart' || item.hidden || item.enabled === false) {
+          throw new Error('Article DayZ actif au redémarrage introuvable.');
+        }
+        const server = rconTools.findServer(db, interaction.guildId, item.serverId || item.server);
+        if (!server || server.game !== 'dayz_ps') throw new Error('Serveur DayZ PlayStation requis.');
+        const rewards = require('./dashboard/lib/dayz-reward-orders.cjs');
+        if (sub === 'recompense') {
+          if (!isAdmin(interaction)) return interaction.reply('Admin uniquement.');
+          rewards.assign(cfg, item.id, interaction.options.getString('source', true), interaction.options.getInteger('palier', true));
+          await saveDb(db);
+          return interaction.reply('Récompense associée à ' + item.name + '.');
+        }
+        const position = {
+          x: interaction.options.getInteger('x', true),
+          y: interaction.options.getNumber('y', true),
+          z: interaction.options.getInteger('z', true)
+        };
+        const order = rewards.claim(db, {
+          guildId: interaction.guildId, userId: interaction.user.id, cfg, item, server, position
+        });
+        await saveDb(db);
+        return interaction.reply('Récompense réservée pour le prochain redémarrage lancé par le bot. Référence : ' + order.id);
+      }
       if (sub === 'buy') {
         const id = interaction.options.getString('id');
         const playerId = interaction.options.getString('playerid');
@@ -600,7 +625,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         }
         let cfPrepared;if(item.deliveryMode==='cftools'){const server=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(!server)throw new Error('Serveur DayZ PC introuvable.');const identity=(db.playerLinks||[]).find(l=>l.guildId===interaction.guildId&&l.serverId===server.id&&l.userId===interaction.user.id&&l.verified);if(!identity)throw new Error('Identité du jeu vérifiée requise.');cfPrepared=await require('./dashboard/lib/external-admin.cjs').cfDelivery({...server,guildId:interaction.guildId},identity,item);purchase.status=delivery.status='processing';}
         if(item.deliveryMode==='bridge_restart'){if(!shopServer)throw new Error('Serveur ARK introuvable.');Object.assign(delivery,require('./dashboard/lib/restart-shop.cjs').prepareBridge(db,{...shopServer,guildId:interaction.guildId},item,{x,y,z}));purchase.status='bridge_queued';Object.assign(purchase,{x,y,z,deliveryMode:'bridge_restart'});}
-        if(item.deliveryMode==='dayz_restart'){if(!shopServer)throw new Error('Serveur DayZ introuvable.');Object.assign(delivery,require('./dashboard/lib/restart-shop.cjs').prepare(db,{...shopServer,guildId:interaction.guildId},item,{x,y,z}));purchase.status='restart_queued';Object.assign(purchase,{x,y,z,deliveryMode:'dayz_restart'});}
+        if(item.deliveryMode==='dayz_restart'){if(!shopServer)throw new Error('Serveur DayZ introuvable.');if(shopServer.game==='dayz_ps')require('./dashboard/lib/dayz-reward-orders.cjs').verifiedLink(db,interaction.guildId,shopServer.id,interaction.user.id);Object.assign(delivery,require('./dashboard/lib/restart-shop.cjs').prepare(db,{...shopServer,guildId:interaction.guildId},item,{x,y,z}));purchase.status='restart_queued';Object.assign(purchase,{x,y,z,deliveryMode:'dayz_restart'});}
         const automatic=(!item.deliveryMode||item.deliveryMode==='rcon')&&item.game==='ark'&&!!item.blueprint&&!!playerId;
         let arkServer;
         if(automatic){arkServer=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(!arkServer||arkServer.game!=='ark')throw new Error('Serveur ARK lié introuvable.');rconTools.getRconConfig(arkServer);purchase.status=delivery.status='processing';}
