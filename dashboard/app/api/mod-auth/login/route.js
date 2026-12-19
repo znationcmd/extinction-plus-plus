@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 function bridgeTarget(value){
   if(!value)return null;
   let target;try{target=new URL(value)}catch{throw new Error('Dashboard partenaire invalide.');}
-  const allowed=String(process.env.DISCORD_BRIDGE_TARGETS||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const allowed=[...String(process.env.DISCORD_BRIDGE_TARGETS||'').split(',').map(x=>x.trim()).filter(Boolean),'https://cmd-ark-portail-production.up.railway.app'];
   if(target.protocol!=='https:'||!allowed.includes(target.origin))throw new Error('Dashboard partenaire non autorisé.');
   return target.origin;
 }
