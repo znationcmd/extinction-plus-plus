@@ -5,7 +5,9 @@ import { seal, unseal, origin, cookieOptions, discord, failure, createSession, s
 export const dynamic = 'force-dynamic';
 export async function GET(req) {
   const jar = await cookies();
-  const saved = unseal(jar.get('cmd_ark_discord_oauth')?.value) || unseal(jar.get('extinction_mod_oauth')?.value);
+  const oauthState=new URL(req.url).searchParams.get('state')||'';
+  const cmdState=oauthState.startsWith('cmdark.')?unseal(oauthState.slice(7)):null;
+  const saved=cmdState?.typ==='cmdark_oauth'&&cmdState?.bridgeTarget==='https://cmd-ark-portail-production.up.railway.app'&&cmdState.expires>Date.now()?{state:oauthState,bridgeTarget:cmdState.bridgeTarget}:unseal(jar.get('cmd_ark_discord_oauth')?.value) || unseal(jar.get('extinction_mod_oauth')?.value);
   jar.delete('extinction_mod_oauth');
   jar.delete('cmd_ark_discord_oauth');
   try {
