@@ -22,7 +22,7 @@ export async function GET(req) {
     url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: 'identify guilds guilds.members.read', state }).toString();
     const res = NextResponse.redirect(url);
     const returnTo=requestUrl.searchParams.get('next')==='groups'?'/groups':'/select-discord';
-    res.cookies.set('extinction_mod_oauth', seal({ typ: 'discord_login', state, returnTo, bridgeTarget:bridge, bridgeState:bridgeState||null, expires: 0 }), { ...cookieOptions });
+    res.cookies.set(bridge==='https://cmd-ark-portail-production.up.railway.app'?'cmd_ark_discord_oauth':'extinction_mod_oauth', seal({ typ: 'discord_login', state, returnTo, bridgeTarget:bridge, bridgeState:bridgeState||null, expires: 0 }), { ...cookieOptions });
     return res;
   } catch(e) { return failure(e); }
 }
