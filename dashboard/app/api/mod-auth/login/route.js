@@ -17,7 +17,7 @@ export async function GET(req) {
     const bridge=bridgeTarget(requestUrl.searchParams.get('bridge'));
     const bridgeState=requestUrl.searchParams.get('bridge_state');
     if(bridgeState&&bridgeState.length>7000)throw new Error('État de connexion partenaire trop volumineux.');
-    const state = crypto.randomBytes(32).toString('hex');
+    const state = bridge==='https://cmd-ark-portail-production.up.railway.app' ? 'cmdark.'+seal({typ:'cmdark_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,expires:Date.now()+600000}) : crypto.randomBytes(32).toString('hex');
     const url = new URL('https://discord.com/oauth2/authorize');
     url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: 'identify guilds guilds.members.read', state }).toString();
     const res = NextResponse.redirect(url);
