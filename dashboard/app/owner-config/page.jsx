@@ -6,7 +6,7 @@ import hosting from '../../lib/hosting.cjs';
 
 const platforms = ['PC', 'Xbox', 'PlayStation'];
 const games = ['dayz_pc','dayz_ps','dayz_xbox','ark','palworld','arma','conan','7dtd','aniimo'];
-const maps = ['Chernarus', 'Livonia', 'Sakhal', 'Namalsk', 'Lux', 'Deer Isle', 'Banov', 'Esseker', 'Melkart', 'Alteria', 'Autre'];
+const maps = ['Chernarus', 'Livonia', 'Sakhal', 'Nasdara', 'Namalsk', 'Lux', 'Deer Isle', 'Banov', 'Esseker', 'Melkart', 'Alteria', 'Autre'];
 
 function blankServer() {
   return {
@@ -42,7 +42,7 @@ export default function OwnerConfigPage() {
     if(!res.ok){setSaved(data.error||'Chargement impossible.');return;}
     setGuildId(data.guildId);setAccess(data.access||null);
     setNitradoToken('');
-    setServers(data.servers?.length ? data.servers : [blankServer()]);
+    setServers(data.servers?.length ? data.servers.map(s=>String(s.ip||'').trim()==='95.156.224.175'&&Number(s.port)===10800&&(!s.map||s.map==='Autre')?{...s,map:'Nasdara'}:s) : [blankServer()]);
     } catch(e){setSaved(e.message);}
   }
 
@@ -152,7 +152,7 @@ export default function OwnerConfigPage() {
               <label>
                 <span className="mb-2 block font-bold">Map</span>
                 <select className="input" value={s.map} onChange={e => updateServer(index, 'map', e.target.value)}>
-                  {maps.map(m => <option key={m}>{m}</option>)}
+                  {[...new Set([...maps,...(s.map?[s.map]:[])])].map(m => <option key={m} value={m}>{m==='Nasdara'?'Nasdara / Badlands':m}</option>)}
                 </select>
               </label>
 
