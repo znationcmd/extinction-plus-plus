@@ -47,7 +47,7 @@ function claim(db, { guildId, userId, cfg, item, server, position, now = new Dat
   if ((db.deliveries || []).some(row => row.id === id)) throw new Error('Cette récompense a déjà été réservée.');
   const order = {
     id, guildId, userId, playerUid: identity.uid, itemId: item.id, itemName: item.name, game: server.game, price: 0,
-    ...restart.prepare(db, { ...server, guildId }, item, position), createdAt: now.toISOString()
+    ...restart.prepare(db, { ...server, guildId }, item, position), ...(position.positionMode==='last_adm'?{positionMode:position.positionMode,positionAt:position.positionAt}:{}), createdAt: now.toISOString()
   };
   (db.deliveries ||= []).push(order);
   return order;

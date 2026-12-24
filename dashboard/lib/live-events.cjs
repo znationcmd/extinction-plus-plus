@@ -14,7 +14,7 @@ function validate(server){
  return server;
 }
 // ADM coordinates are printed as horizontal X,Z followed by altitude, not engine X,Y,Z.
-function actors(line){const out=[];const re=/(?:Player\s+)?"([^"\r\n]*)"\s*\(id=([^,\s)]+)(?:,?\s*pos=<(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)>)?[^)]*\)/g;let m;while((m=re.exec(line)))out.push({name:m[1],uid:m[2],...(m[3]!==undefined?{x:Number(m[3]),z:Number(m[4])}:{})});return out;}
+function actors(line){const out=[];const re=/(?:Player\s+)?"([^"\r\n]*)"\s*\(id=([^,\s)]+)(?:,?\s*pos=<(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)>)?[^)]*\)/g;let m;while((m=re.exec(line)))out.push({name:m[1],uid:m[2],...(m[3]!==undefined?{x:Number(m[3]),z:Number(m[4]),y:Number(m[5])}:{})});return out;}
 function parse(line){
  const timestamp=line.match(/^(\d{2}:\d{2}:\d{2})\s*\|?\s*/)?.[1];
  const a=actors(line);let type;
