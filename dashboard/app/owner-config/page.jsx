@@ -32,6 +32,7 @@ export default function OwnerConfigPage() {
   const [servers, setServers] = useState([blankServer()]);
   const [saved, setSaved] = useState('');
   const [busy,setBusy]=useState(false);
+  const [tokenMessage,setTokenMessage]=useState('');
 
   async function loadConfig(id = guildId) {
     try {
@@ -58,6 +59,7 @@ export default function OwnerConfigPage() {
     setServers(prev => prev.filter((_, i) => i !== index));
   }
 
+  async function saveToken(){if(!nitradoToken.trim())return;setBusy(true);setTokenMessage('Vérification Nitrado…');try{const r=await fetch('/api/owner-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guildId,action:'connect-nitrado',nitradoToken})});const d=await r.json();if(!r.ok)throw Error(d.error||'Connexion refusée');setNitradoToken('');setTokenMessage('✅ Token vérifié et enregistré. Les serveurs seront synchronisés automatiquement.');}catch(e){setTokenMessage(e.message)}finally{setBusy(false)}}
   async function save() {
     setBusy(true);
     try {
@@ -106,6 +108,8 @@ export default function OwnerConfigPage() {
           <input className="input" type="password" value={nitradoToken} onChange={e => setNitradoToken(e.target.value)} placeholder="Token Nitrado personnel du propriétaire" />
           <p className="mt-2 text-sm text-white/50">Le token reste lié à ce Discord et permet ensuite de synchroniser ses propres serveurs.</p>
         </label>
+        <button type="button" className="btn bg-red-600" disabled={busy||!guildId||!nitradoToken.trim()} onClick={saveToken}>Connecter Nitrado uniquement</button>
+        {tokenMessage&&<p role="status" className="text-sm">{tokenMessage}</p>}
       </div>
 
       <h3 className="mb-4 text-3xl font-black">Serveurs / Maps</h3>
