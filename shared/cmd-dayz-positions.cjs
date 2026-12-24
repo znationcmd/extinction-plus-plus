@@ -33,10 +33,34 @@ async function discover(ftp,s,reported=[]){
  while(pending.length&&seen.size<18){const [dir,depth]=pending.shift();if(seen.has(dir))continue;seen.add(dir);let list;try{list=await ftp.list(dir)}catch{continue;}for(const f of list){if(!f.name||f.name==='.'||f.name==='..'||f.name.includes('/')||f.name.includes('\\'))continue;const remote=path.join(dir,f.name);if(f.isFile&&/\.adm$/i.test(f.name))found.push({remote,mtime:f.modifiedAt?.getTime()||0,name:f.name});else if(!s.logDirectory&&f.isDirectory&&depth<3&&(/dayz|logs?|config|profiles|noftp|games/i.test(f.name)||depth===0&&f.name==='server'))pending.push([remote,depth+1]);}}
  found.sort((a,b)=>b.mtime-a.mtime||b.name.localeCompare(a.name));return found[0]?.remote;
 }
+function safeDownloadUrl(raw){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&['nitrado.net','nitra.do','nitrado.com'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d))?u.href:null}catch{return null}}
+async function rangeBody(r,max=2*1024*1024){const reader=r.body?.getReader();if(!reader)return Buffer.alloc(0);let bytes=0,parts=[];try{for(;;){const x=await reader.read();if(x.done)break;bytes+=x.value.length;if(bytes>max)throw Error('Range too large');parts.push(Buffer.from(x.value));}return Buffer.concat(parts)}finally{await reader.cancel().catch(()=>{});}}
+async function apiScan(token,s,paths,previous,live,now){
+ const api=require('./nitrado-api').withToken(token),service=target(s).serviceId;
+ // The path comes only from the Nitrado metadata, not from a player or web request.
+ const candidates=paths.slice().sort((a,b)=>path.basename(b).localeCompare(path.basename(a))||Number(b.startsWith('/games/'))-Number(a.startsWith('/games/')));
+ for(const file of candidates.slice(0,6)){try{
+ const signed=await api.request('/services/'+service+'/gameservers/file_server/download?file='+encodeURIComponent(file),{signal:AbortSignal.timeout(8000)});
+ const url=safeDownloadUrl(signed.data?.token?.url||signed.data?.url);if(!url)continue;
+ const fresh=previous?.file==='api:'+file&&now-Date.parse(previous.checkedAt)<=120000&&Number.isSafeInteger(previous.offset)&&previous.offset>=0;
+ const start=fresh?previous.offset:0;
+ const r=await fetch(url,{headers:{Range:fresh?'bytes='+start+'-':'bytes=0-0'},redirect:'error',signal:AbortSignal.timeout(12000)});
+ const checkedAt=new Date().toISOString(),reset=offset=>({status:'reading',file:'api:'+file,offset,carry:'',players:{},checkedAt,reportedAdm:true});
+ if(r.status===416){const size=Number(r.headers.get('content-range')?.match(/\*\/(\d+)$/)?.[1]);await r.body?.cancel();if(Number.isSafeInteger(size)){if(fresh&&size===start)return {...previous,status:'reading',checkedAt,reportedAdm:true,players:ingest({...previous.players},[],now)};return reset(size);}continue;}
+ if(!r.ok){await r.body?.cancel();continue;}
+ const range=r.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);const size=Number(range?.[3]||r.headers.get('content-length'));if(!Number.isSafeInteger(size)||size<0){await r.body?.cancel();continue;}
+ if(!fresh||size<start||size-start>2*1024*1024){await r.body?.cancel();return reset(size);}
+ if(start===size){await r.body?.cancel();return {...previous,status:'reading',checkedAt,reportedAdm:true,players:ingest({...previous.players},[],now)};}
+ if(r.status===206&&Number(range?.[1])===start){const buf=await rangeBody(r);const split=live.split(buf,previous.carry||'');return {...previous,status:'reading',offset:start+buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
+ if(r.status===200&&size<=2*1024*1024){const buf=await rangeBody(r);const split=live.split(buf.subarray(start),previous.carry||'');return {...previous,status:'reading',offset:buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
+ await r.body?.cancel();return reset(size);
+ }catch{}}
+ return null;
+}
 async function scan(db,s,g,previous,dep={}){
  const files=dep.files||require('./game-files'),live=dep.live||require('../dashboard/lib/live-events.cjs'),now=Date.now();let ftp;
- try{ftp=await files.connect(db,{...s,guildId:g});let reported=[];try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g);if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
- const file=await discover(ftp,s,reported);if(!file)return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
+ try{ftp=await files.connect(db,{...s,guildId:g});let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g);apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
+ const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
   // Never import historical positions as fresh. On first read, reset, rotation or long outage, tail from EOF.
   if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString()};
   const next={...previous,status:'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
@@ -44,4 +68,4 @@ async function scan(db,s,g,previous,dep={}){
 }
 async function poll(db,save){const g=String(process.env.GUILD_ID||'');if(!g)return;const servers=(db.guilds?.[g]?.servers||[]).filter(s=>s.game==='dayz_ps'&&s.enabled!==false&&target(s));if(!servers.length)return;const original=db.cmdDayzPositionFeeds||{};const rows=await Promise.all(servers.map(async s=>[key(g,s),await scan(db,s,g,original[key(g,s)])]));db.cmdDayzPositionFeeds||={};for(const [k,v]of rows)db.cmdDayzPositionFeeds[k]=v;await save(db);}
 function summary(db,g){return targets.map(t=>{const s=(db?.guilds?.[g]?.servers||[]).find(s=>target(s)?.key===t.key);const p=s&&db.cmdDayzPositionFeeds?.[key(g,s)];return {map:t.key,status:p?.status||'waiting',checkedAt:p?.checkedAt||null,reportedAdm:p?.reportedAdm===true,deliveryConfigured:!!(s?.restartShopEnabled&&s?.restartValidated)};});}
-module.exports={target,latest,choose,ingest,scan,poll,summary,logCandidates};
+module.exports={target,latest,choose,ingest,scan,poll,summary,logCandidates,safeDownloadUrl};
