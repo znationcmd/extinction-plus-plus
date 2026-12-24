@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 function bridgeTarget(value){
   if(!value)return null;
   let target;try{target=new URL(value)}catch{throw new Error('Dashboard partenaire invalide.');}
-  const allowed=[...String(process.env.DISCORD_BRIDGE_TARGETS||'').split(',').map(x=>x.trim()).filter(Boolean),'https://cmd-ark-portail-production.up.railway.app'];
+  const allowed=[...String(process.env.DISCORD_BRIDGE_TARGETS||'').split(',').map(x=>x.trim()).filter(Boolean),'https://cmd-ark-portail-production.up.railway.app','https://cmd-extinction-dayz-production.up.railway.app'];
   if(target.protocol!=='https:'||!allowed.includes(target.origin))throw new Error('Dashboard partenaire non autorisé.');
   return target.origin;
 }
@@ -17,9 +17,11 @@ export async function GET(req) {
     const bridge=bridgeTarget(requestUrl.searchParams.get('bridge'));
     const bridgeState=requestUrl.searchParams.get('bridge_state');
     if(bridgeState&&bridgeState.length>7000)throw new Error('État de connexion partenaire trop volumineux.');
-    const state = bridge==='https://cmd-ark-portail-production.up.railway.app' ? 'cmdark.'+seal({typ:'cmdark_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,expires:Date.now()+600000}) : crypto.randomBytes(32).toString('hex');
+    const isDayz=bridge==='https://cmd-extinction-dayz-production.up.railway.app';
+    if(isDayz&&!/^[a-f0-9]{48}$/.test(bridgeState||''))throw new Error('État CMD DAYZ requis.');
+    const state = isDayz?'cmddayz.'+seal({typ:'cmddayz_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,bridgeState,expires:Date.now()+600000}):bridge==='https://cmd-ark-portail-production.up.railway.app' ? 'cmdark.'+seal({typ:'cmdark_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,expires:Date.now()+600000}) : crypto.randomBytes(32).toString('hex');
     const url = new URL('https://discord.com/oauth2/authorize');
-    url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: 'identify guilds guilds.members.read', state }).toString();
+    url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: isDayz?'identify':'identify guilds guilds.members.read', state }).toString();
     const res = NextResponse.redirect(url);
     const returnTo=requestUrl.searchParams.get('next')==='groups'?'/groups':'/select-discord';
     res.cookies.set(bridge==='https://cmd-ark-portail-production.up.railway.app'?'cmd_ark_discord_oauth':'extinction_mod_oauth', seal({ typ: 'discord_login', state, returnTo, bridgeTarget:bridge, bridgeState:bridgeState||null, expires: 0 }), { ...cookieOptions });
