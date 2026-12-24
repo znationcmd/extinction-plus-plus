@@ -33,13 +33,14 @@ export default function OwnerConfigPage() {
   const [saved, setSaved] = useState('');
   const [busy,setBusy]=useState(false);
   const [tokenMessage,setTokenMessage]=useState('');
+  const [access,setAccess]=useState(null);
 
   async function loadConfig(id = guildId) {
     try {
     const res = await fetch('/api/owner-config');
     const data = await res.json();
     if(!res.ok){setSaved(data.error||'Chargement impossible.');return;}
-    setGuildId(data.guildId);
+    setGuildId(data.guildId);setAccess(data.access||null);
     setNitradoToken('');
     setServers(data.servers?.length ? data.servers : [blankServer()]);
     } catch(e){setSaved(e.message);}
@@ -104,6 +105,7 @@ export default function OwnerConfigPage() {
         </label>
 
         <label className="block">
+          {access&&<p className="mb-3 text-sm">Discord : <b>{access.name}</b> ({access.userId}) · {access.allowed?'✅ '+access.reason:'⚠️ Accès Fondateur non confirmé'}</p>}
           <span className="mb-2 block font-bold">Token Nitrado du propriétaire</span>
           <input className="input" type="password" value={nitradoToken} onChange={e => setNitradoToken(e.target.value)} placeholder="Token Nitrado personnel du propriétaire" />
           <p className="mt-2 text-sm text-white/50">Le token reste lié à ce Discord et permet ensuite de synchroniser ses propres serveurs.</p>
