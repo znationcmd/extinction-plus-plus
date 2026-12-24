@@ -6,6 +6,7 @@ const config = require('./config');
 const topServers = require('./shared/top-servers');
 const constructionLogs = require('./shared/construction-logs');
 const playerActivity = require('./shared/player-activity');
+const cmdDayzNetwork = require('./shared/cmd-dayz-network.cjs');
 
 const children = new Set();
 let stopping = false;
@@ -60,7 +61,9 @@ if(hasDashboardBuild) {
   topServers.init().catch(e=>console.error('Top Serveurs :',e.code||e.message));
   constructionLogs.init().catch(e=>console.error('Construction logs :',e.code||e.message));
   playerActivity.init().catch(e=>console.error('Player activity :',e.code||e.message));
+  cmdDayzNetwork.start(databasePath);
   const health=http.createServer(async(req,res)=>{
+    if(await cmdDayzNetwork.http(req,res))return;
     if(await topServers.http(req,res))return;
     if(await constructionLogs.http(req,res))return;
     if(await playerActivity.http(req,res))return;
