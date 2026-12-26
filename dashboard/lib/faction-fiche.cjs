@@ -12,5 +12,6 @@ function staffRoles(cfg,gid){return [...new Set([...(cfg?.factionConfig?.staffRo
 function canEdit(f,user,admin){return !!f&&(f.leaderId===user||admin===true);}
 function member(f,user,admin){return !!f&&((f.members||[]).includes(user)||f.leaderId===user||admin===true);}
 function slug(name){return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'faction';}
-function digest(f,roles){return crypto.createHash('sha256').update(JSON.stringify([f.name,f.leaderId,f.members,f.profile,f.photo,roles])).digest('hex');}
-module.exports={MAPS,snow,mapKey,point,parseMap,showPoint,mapText,profile,staffRoles,canEdit,member,slug,digest};
+function locationUrl(key,point){const map=MAPS[key];if(!map)return null;if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.z))return map.url;return map.url+'#location='+point.x+';'+point.z+';4';}
+function digest(f,roles){return crypto.createHash('sha256').update(JSON.stringify(['direct-location-v1',f.name,f.leaderId,f.members,f.profile,f.photo,roles])).digest('hex');}
+module.exports={MAPS,snow,mapKey,point,parseMap,showPoint,mapText,profile,staffRoles,canEdit,member,slug,digest,locationUrl};
