@@ -24,6 +24,8 @@ function parse(line){
  else if(/\bhas been disconnected\b/.test(line)&&a.length)type='disconnect';
  else if(/\bis connected\b/.test(line)){type='connect';if(!a.length){const m=line.match(/Player "([^"\r\n]+)" is connected \(id=([^\s)]+)\)/);if(m)a.push({name:m[1],uid:m[2]});}}
  else if(/\bdied\b/.test(line)&&a.length)type='death';
+ else if(a.length===1&&/\)\s+(?:built|placed|dismantled|destroyed)\s+/i.test(line)&&/^\d{2}:\d{2}:\d{2}\s*\|?\s*Player\s+"/.test(line)){const action=line.match(/\)\s+(built|placed|dismantled|destroyed)\s+(.+?)(?:\s+with\s+(.+))?$/i);if(action){return {type:'construction',action:action[1].toLowerCase(),item:action[2].slice(0,180),tool:action[3]?.slice(0,100)||'',logTime:timestamp,player:a[0].name,playerUid:a[0].uid,actors:a};}}
+
  else if(a.length===1&&a[0].x!==undefined&&/^\d{2}:\d{2}:\d{2}\s*\|?\s*Player "[^"\r\n]*"\s*\(id=[^)]*\)\s*$/.test(line))type='position';
  if(!type||!a.length||a.some(p=>!p.name||!p.uid))return null;
  const distance=line.match(/\bfrom ([\d.]+) meters/),weapon=line.match(/\bwith (.+?)(?: from [\d.]+ meters|$)/);
@@ -55,7 +57,8 @@ function apply(db,server,entries,now=new Date().toISOString()){
  if(inside)alarm.liveOccupants[actor.uid]=now;else delete alarm.liveOccupants[actor.uid];
  }
  }
- if(event.type!=='position'&&server.feedChannelId)db.liveAlerts.push({id:digest(`${id}:feed`),guildId:gid,serverId:server.id,channelId:server.feedChannelId,content:`${server.name} • ${event.logTime||''}\n${message(event)}`,createdAt:now});
+ if(require('./faction-dayz-events.cjs').record(db,server,event,id,now))continue;
+ if(event.type!=='position'&&event.type!=='construction'&&server.feedChannelId)db.liveAlerts.push({id:digest(`${id}:feed`),guildId:gid,serverId:server.id,channelId:server.feedChannelId,content:`${server.name} • ${event.logTime||''}\n${message(event)}`,createdAt:now});
  }
  db.events=db.events.slice(-10000);
  db.liveAlerts=db.liveAlerts.filter(a=>!a.sentAt||Date.parse(a.sentAt)>Date.parse(now)-86400000);

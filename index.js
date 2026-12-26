@@ -153,6 +153,8 @@ client.once('clientReady', () => {
   require('./shared/dayz-mod-worker').startWorker({ client, loadDb });
   require('./shared/bot-job-worker').start({client,loadDb,saveDb});
   require('./shared/game-log-worker').start({client,loadDb,saveDb});
+  require('./shared/faction-fiches').register(client).then(()=>console.log('Fiches faction : commandes enregistrées.')).catch(()=>console.warn('Fiches faction : commandes indisponibles.'));
+  require('./shared/faction-fiches').start({client,loadDb,saveDb});
   require('./shared/radio').start({client,loadDb,saveDb});
   require('./shared/nasdara').register(client).then(()=>console.log('Commande Nasdas enregistrée.')).catch(e=>console.error('Commande Nasdas indisponible :', e.message));
 });
@@ -164,6 +166,8 @@ client.on('interactionCreate', async interaction => {
   try {
     if(interaction.isChatInputCommand()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
     const db = await loadDb();
+    if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb}))return;
+    if(await require('./shared/faction-fiches').handle(interaction,{db,saveDb,isAdmin,client}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/arcade-commands').handle(interaction,{db,saveDb}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/community-commands').handle(interaction,{db,saveDb,isAdmin,client}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/radio').handle(interaction,{db,saveDb,isAdmin,client}))return;

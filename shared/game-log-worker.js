@@ -29,7 +29,7 @@ async function failure({server,loadDb,saveDb}){const db=await loadDb(),own=locat
 async function deliver({client,loadDb,saveDb}){
  let db=await loadDb();const ids=(db.liveAlerts||[]).filter(a=>!a.sentAt&&(!a.retryAt||Date.parse(a.retryAt)<=Date.now())).slice(0,30).map(a=>a.id);
  for(const id of ids){db=await loadDb();const alert=db.liveAlerts?.find(a=>a.id===id&&!a.sentAt);if(!alert)continue;
- try{const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');await channel.send({content:alert.content.slice(0,1900),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;}
+ try{const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');if(alert.privateStaff){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=require('../dashboard/lib/faction-fiche.cjs').staffRoles(db.guilds?.[g.id],g.id);const permitted=new Set([g.id,client.user.id,...roles]);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&!permitted.has(o.id)))throw Error('Salon privé non vérifié.');}await channel.send({...(alert.embed?{embeds:[alert.embed]}:{content:alert.content.slice(0,1900)}),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;}
  catch(e){alert.attempts=(alert.attempts||0)+1;alert.error='Envoi Discord indisponible. Vérifie le salon et les permissions du bot.';alert.retryAt=new Date(Date.now()+Math.min(300000,15000*2**Math.min(alert.attempts,5))).toISOString();}
  await saveDb(db);
  }
@@ -37,6 +37,7 @@ async function deliver({client,loadDb,saveDb}){
 function start({client,loadDb,saveDb}){let busy=false;
  async function tick(){if(busy)return;busy=true;let lock;
  try{if(process.env.DATABASE_URL){lock=await(await appStore.ready()).connect();if(!(await lock.query('SELECT pg_try_advisory_lock(221100,1704) AS locked')).rows[0].locked)return;}
+ await require('./rss-dayz').poll({client,loadDb,saveDb});
  const db=await loadDb();for(const gid of Object.keys(db.guilds||{}))for(const server of rcon.getAllServers(db,gid)){if(server.enabled===false||(!server.liveEnabled&&!server.monitorEnabled))continue;const options={server:{...server,guildId:gid},loadDb,saveDb};if(server.liveEnabled)try{await poll(options);}catch(e){await failure(options).catch(()=>{});}
  if(server.monitorEnabled)await require('./server-monitor').poll(options).catch(()=>{});}
  await require('./restart-shop-worker').tick({loadDb,saveDb});
