@@ -166,7 +166,7 @@ client.on('interactionCreate', async interaction => {
   try {
     if(interaction.isChatInputCommand()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
     const db = await loadDb();
-    if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb}))return;
+    if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb,isAdmin}))return;
     if(await require('./shared/faction-fiches').handle(interaction,{db,saveDb,isAdmin,client}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/arcade-commands').handle(interaction,{db,saveDb}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/community-commands').handle(interaction,{db,saveDb,isAdmin,client}))return;

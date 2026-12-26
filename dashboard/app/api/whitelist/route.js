@@ -9,7 +9,7 @@ async function handleGET() {
 
     return NextResponse.json({
       success: true,
-      requests: db.pendingWhitelist || [],
+      requests: (db.pendingWhitelist||[]).map(({nitradoWhitelistBackup,...r})=>r),
       servers: [
         ...(db.connectedServers || []),
         ...Object.values(db.guilds || {}).flatMap(g => g.servers || [])

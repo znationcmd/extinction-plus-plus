@@ -14,7 +14,8 @@ async function getWhitelistData() {
 }
 
 export default async function WhitelistPage() {
-  const { requests, servers } = await getWhitelistData();
+  const { requests, servers: rawServers } = await getWhitelistData();
+  const servers=[...new Map(rawServers.map(s=>[s.id,s])).values()];
 
   return (
     <Shell>
@@ -41,6 +42,7 @@ export default async function WhitelistPage() {
                 </p>
 
                 <p>Map : {s.map || 'inconnue'}</p>
+                {s.rssNitradoAudit?.settings?.some(v=>v.key==='enableWhitelist'&&v.enabled===true)&&<p>Whitelist Nitrado : active (réglage lu)</p>}
 
                 <p>
                   Plateforme :{' '}
@@ -110,6 +112,6 @@ export default async function WhitelistPage() {
           </div>
         </div>
       </div>
-    <ReviewPanel endpoint="/api/whitelist" readKey="requests" idKey="requestId" title="Validation du rôle Discord" /></Shell>
+    <ReviewPanel endpoint="/api/whitelist" readKey="requests" idKey="requestId" title="Validation Discord et whitelist Nitrado" /></Shell>
   );
 }

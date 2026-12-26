@@ -14,22 +14,7 @@ function start({client,loadDb,saveDb}){
         const roles=(await(await access.ready()).query('SELECT role_ids FROM dayz_mod_access WHERE guild_id=$1',[job.guild_id])).rows[0]?.role_ids||[];
         if(!access.allowed(guild.ownerId===job.actor_id,[...member.roles.cache.keys()],roles))throw new Error('Les droits du demandeur ont été retirés.');
         if(job.kind==='rcon'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await rcon.send(server,job.payload.command);}
-        else if(job.kind==='whitelist'){
-          const row=(db.pendingWhitelist||[]).find(r=>r.id===job.payload.requestId&&r.guildId===job.guild_id);
-          if(!row)throw new Error('Demande introuvable.');
-          if(job.payload.decision==='approve'){
-            if(row.status==='rejected')throw new Error('Cette demande a été refusée.');
-            const target=await guild.members.fetch(row.userId),role=db.guilds[job.guild_id]?.roles?.whitelist;
-            if(!role)throw new Error('Rôle whitelist absent. Lance /setup.');
-            await target.roles.add(role);row.discordApprovedAt=new Date().toISOString();
-            const server=rcon.findServer(db,job.guild_id,row.serverId||row.server);
-            if(server?.whitelistEnabled&&server.whitelistPath){
-              try{row.gameEntry=await require('./game-files').whitelist(db,{...server,guildId:job.guild_id},row.pseudo);row.status='approved_file';row.gameSyncedAt=new Date().toISOString();row.syncError=null;result='Rôle Discord attribué et entrée vérifiée dans le fichier whitelist. Active la whitelist du jeu et recharge-la ou redémarre le serveur depuis son panel si nécessaire.';}
-              catch(e){row.status='game_sync_failed';row.syncError='Synchronisation du jeu impossible. Vérifie UID/pseudo, chemin whitelist et accès FTP.';await saveDb(db);throw new Error('Rôle Discord attribué, mais synchronisation du jeu échouée. Vérifie la configuration et relance la validation.');}
-            }else{row.status='approved_discord';result='Rôle Discord attribué. Configure le chemin FTP de la whitelist dans Serveurs pour ajouter aussi le joueur en jeu.';}
-          }else{if(row.discordApprovedAt||row.status?.startsWith('approved'))throw new Error('Validation déjà effectuée. Retire les accès Discord et jeu explicitement pour révoquer ce joueur.');row.status='rejected';result='Demande refusée.';}
-          row.reviewedBy=job.actor_id;row.reviewedAt=new Date().toISOString();await saveDb(db);const server=rcon.findServer(db,job.guild_id,row.serverId||row.server);const chId=server?.rssDayzFeeds?.whitelistChannelId;if(chId){try{const ch=await guild.channels.fetch(chId);if(ch?.guildId===guild.id&&ch.isTextBased())await ch.send({embeds:[{title:row.status==='rejected'?'❌ Whitelist refusée':row.status==='approved_file'?'✅ Whitelist : entrée jeu vérifiée':'🟡 Whitelist : Discord validé, jeu non confirmé',description:'Joueur Discord : <@'+row.userId+'>\nCarte : '+String(row.map||server.map||''),color:row.status==='rejected'?0xC44A4A:0x247765}],allowedMentions:{parse:[]},nonce:job.id.replace(/-/g,'').slice(0,24),enforceNonce:true});}catch{}}
-        }
+        else if(job.kind==='whitelist'){result=await require('./whitelist-review').review({guild,db,requestId:job.payload.requestId,decision:job.payload.decision,actorId:job.actor_id,saveDb});}
         else if(job.kind==='cftools'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('../dashboard/lib/external-admin.cjs').cfExecute({...server,guildId:job.guild_id},job.payload);}
         else if(job.kind==='restart_recover'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await require('./restart-shop-worker').recover({db,server:{...server,guildId:job.guild_id},...job.payload,actorId:job.actor_id,saveDb});}
         else if(job.kind==='power'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('./restart-shop-worker').power({db,server:{...server,guildId:job.guild_id},action:job.payload.action,actorId:job.actor_id,saveDb});}
