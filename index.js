@@ -164,6 +164,10 @@ client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',r
 
 client.on('interactionCreate', async interaction => {
   try {
+    const shopControl=interaction.customId||'';
+    if(shopControl.startsWith('cmdshop:qty:'))return await require('./shared/cmd-shop-ui').openQuantity(interaction);
+    if(shopControl==='panel_shop'&&interaction.isButton()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
+    else if(shopControl.startsWith('cmdshop:')&&!shopControl.startsWith('cmdshop:buy:')&&typeof interaction.deferUpdate==='function')await interaction.deferUpdate();
     if(interaction.isChatInputCommand()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
     const db = await loadDb();
     const catalogUI=require('./shared/cmd-shop-ui');const catalog=require('./dashboard/lib/cmd-shop.cjs');
