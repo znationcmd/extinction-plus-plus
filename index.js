@@ -166,6 +166,11 @@ client.on('interactionCreate', async interaction => {
   try {
     if(interaction.isChatInputCommand()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
     const db = await loadDb();
+    const catalogUI=require('./shared/cmd-shop-ui');const catalog=require('./dashboard/lib/cmd-shop.cjs');
+    const catalogBuy=interaction.isButton()&&(interaction.customId||'').startsWith('cmdshop:buy:');
+    let shopUrl;try{shopUrl=new URL(config.SHOP_URL||'http://localhost:3000/shop');shopUrl.searchParams.set('guildId',interaction.guildId);}catch{}
+    if(catalogBuy){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
+    if(await catalogUI.handle(interaction,db,shopUrl?.toString()))return;
     if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb,isAdmin}))return;
     if(await require('./shared/faction-fiches').handle(interaction,{db,saveDb,isAdmin,client}))return;
     if(interaction.isChatInputCommand()&&await require('./shared/arcade-commands').handle(interaction,{db,saveDb}))return;
@@ -203,7 +208,7 @@ client.on('interactionCreate', async interaction => {
       }
     }
 
-    if (!interaction.isChatInputCommand()) return;
+    if (!interaction.isChatInputCommand()&&!catalogBuy) return;
 
 
 
@@ -546,9 +551,9 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       return interaction.reply({ ephemeral:true, content:`✅ Panneau envoyé dans ${salon}.` });
     }
 
-    if (interaction.commandName === 'shop') {
+    if (interaction.commandName === 'shop'||catalogBuy) {
       const cfg = getGuild(db, interaction.guildId, interaction.guild.name);
-      const sub = interaction.options.getSubcommand();
+      const sub = catalogBuy?'buy':interaction.options.getSubcommand();
       if (sub === 'create') {
         if (!isAdmin(interaction)) return interaction.reply({ ephemeral:true, content:'❌ Admin uniquement.' });
         const item = {
@@ -574,7 +579,9 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         let items = cfg.shop || [];
         if (game) items = items.filter(i=>i.game===game);
         if (server) items = items.filter(i=>String(i.serverId||i.server||'').toLowerCase()===server.toLowerCase());
-        return interaction.reply({ ephemeral:true, content:items.length ? items.map(i=>`• **${i.id}** — ${i.name} — ${i.price} coins — ${i.server} / ${i.map}`).join('\n') : 'Aucun item.' });
+        if(items.some(i=>i.cmdCatalog&&!i.hidden))return interaction.reply(catalogUI.root(db,interaction.guildId,shopUrl?.toString()));
+        items=items.filter(i=>!i.hidden&&i.enabled!==false);
+        return interaction.reply({ ephemeral:true, content:items.length ? items.slice(0,15).map(i=>`• **${i.id}** — ${i.name} — ${i.price} coins — ${i.server} / ${i.map}`).join('\n').slice(0,1900) : 'Aucun item.' });
       }
       if (sub === 'recompense' || sub === 'retirer') {
         const item = cfg.shop.find(row => row.id === interaction.options.getString('id', true));
@@ -602,21 +609,24 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         return interaction.reply('Récompense réservée pour le prochain redémarrage lancé par le bot. Référence : ' + order.id);
       }
       if (sub === 'buy') {
-        const id = interaction.options.getString('id');
-        const playerId = interaction.options.getString('playerid');
-        const x = interaction.options.getInteger('x');
-        const z = interaction.options.getInteger('z');
-        const y = interaction.options.getNumber('y');
+        const id = catalogBuy?interaction.customId.split(':')[2]:interaction.options.getString('id');
+        const playerId = catalogBuy?null:interaction.options.getString('playerid');
+        const x = catalogBuy?null:interaction.options.getInteger('x');
+        const z = catalogBuy?null:interaction.options.getInteger('z');
+        const y = catalogBuy?null:interaction.options.getNumber('y');
         const item = (cfg.shop || []).find(i=>i.id===id);
         if (!item) return interaction.reply({ ephemeral:true, content:'❌ Item introuvable.' });
 
+        if(catalogBuy&&(!item.cmdCatalog||String(item.price)!==interaction.customId.split(':')[3]))return interaction.reply({ephemeral:true,content:'Le prix ou l’article a changé. Recharge le shop.'});
+        if(item.cmdCatalog){const status=catalog.effective(db,interaction.guildId,item);if(!status.available)return interaction.reply({ephemeral:true,content:'❌ '+status.reason+' — aucun débit.'});}
         if(item.hidden || item.enabled===false)return interaction.reply({ephemeral:true,content:'❌ Article indisponible.'});
         require('./dashboard/lib/multigame.cjs').validate({...item,serverId:item.serverId||item.server},db,interaction.guildId);
         const shopServer=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(shopServer&&(shopServer.enabled===false||shopServer.shopEnabled===false))throw new Error('Boutique désactivée sur ce serveur.');
         if(!Number.isSafeInteger(item.price)||item.price<0)throw new Error('Prix invalide.');
         const account=getBankAccount(db,interaction.guildId,interaction.user.id);
         if(account.bank<item.price)return interaction.reply({ephemeral:true,content:'❌ Solde banque insuffisant.'});
-        const idOrder=require('node:crypto').randomUUID();
+        const idOrder=catalogBuy?'cmd-order-'+require('node:crypto').createHash('sha256').update([interaction.guildId,interaction.user.id,interaction.message.id,id].join(':')).digest('hex').slice(0,32):require('node:crypto').randomUUID();
+        if((db.shopPurchases||[]).some(o=>o.id===idOrder))return interaction.reply({ephemeral:true,content:'Cette commande a déjà été enregistrée.'});
         const purchase={id:idOrder,guildId:interaction.guildId,userId:interaction.user.id,itemId:id,itemName:item.name,game:item.game,server:item.serverId||item.server,map:item.map,x,z,...(Number.isFinite(y)?{y}:{}),price:item.price,status:'awaiting_staff',createdAt:new Date().toISOString()};
         const delivery={...purchase,serverId:item.serverId||item.server};
         const bridgeServer=item.deliveryMode==='bridge'?rconTools.findServer(db,interaction.guildId,item.serverId||item.server):null;
@@ -646,7 +656,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           await saveDb(current);
           return interaction.reply({ephemeral:true,content:error?`⚠️ Commande ${idOrder} : livraison à vérifier par le staff avant toute nouvelle tentative. Paiement conservé pour éviter une double livraison.`:`✅ Banque débitée. Commande ARK acquittée pour **${item.name}**. Vérifie l’inventaire en jeu.`});
         }
-        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} réservée pour X ${x}, altitude Y ${y}, Z ${z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
+        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} réservée pour X ${purchase.x}, altitude Y ${purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
         if(['bridge','bridge_restart'].includes(item.deliveryMode))return interaction.reply({ephemeral:true,content:`Achat ${idOrder} enregistré. Livraison en attente de l’adaptateur du jeu ; consulte son état dans Livraisons.`});
         await sendLog(interaction,`🛒 Commande ${idOrder} — <@${interaction.user.id}> — ${item.name} — livraison manuelle sur ${item.server}`);
         return interaction.reply({ephemeral:true,content:`✅ Achat enregistré et banque débitée : **${item.name}**. Livraison par le staff en attente. Référence : ${idOrder}`});
