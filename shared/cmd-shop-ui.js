@@ -1,0 +1,65 @@
+'use strict';
+const {ChannelType,ActionRowBuilder:Row,ButtonBuilder:Button,ButtonStyle:Style,StringSelectMenuBuilder:Select,EmbedBuilder}=require('discord.js');
+const catalog=require('../dashboard/lib/cmd-shop.cjs');
+const row=(...components)=>new Row().addComponents(...components);
+const button=(id,label,style=Style.Secondary)=>new Button().setCustomId(id).setLabel(label).setStyle(style);
+const maps=['Sakhal','Nasdara'],pageSize=15;
+function list(db,g,map,category){return (db.guilds?.[g]?.shop||[]).filter(x=>x.cmdCatalog&&!x.hidden&&(!map||x.map===map)&&(!category||x.category===category));}
+function link(url,label){try{const u=new URL(url);if(u.protocol==='https:')return new Button().setStyle(Style.Link).setLabel(label).setURL(u.toString());}catch{}return null;}
+function root(db,g,url){
+ const buttons=maps.filter(m=>list(db,g,m).length).map(m=>button('cmdshop:map:'+maps.indexOf(m),'🗺️ '+m,Style.Primary));
+ const web=link(url,'🌐 Boutique web');if(web)buttons.push(web);
+ return {embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle('🛒 CMD EXTINCTION — SHOP DAYZ').setDescription('Choisis ta carte, puis une catégorie. Prix en euros du jeu. Les articles non validés ne peuvent pas être achetés. La livraison apparaît au sol au prochain redémarrage lancé par le bot.')],components:buttons.length?[row(...buttons)]:[],allowedMentions:{parse:[]}};
+}
+function groups(db,g,m){const map=maps[m],options=catalog.categories.map((cat,i)=>({label:cat,value:String(i),description:list(db,g,map,cat).length+' variantes'})).filter(o=>list(db,g,map,catalog.categories[Number(o.value)]).length);
+ if(!map||!options.length)throw Error('Catalogue introuvable pour cette carte.');
+ return {embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle('🛒 SHOP — '+map).setDescription('Sélectionne ta catégorie.')],components:[row(new Select().setCustomId('cmdshop:category:'+m).setPlaceholder('Choisir une catégorie').addOptions(options)),row(button('cmdshop:home','Autre carte'))],allowedMentions:{parse:[]}};
+}
+function page(db,g,m,c,p){
+ const map=maps[m],cat=catalog.categories[c];if(!map||!cat)throw Error('Catégorie introuvable.');
+ const entries=list(db,g,map,cat);const count=Math.max(1,Math.ceil(entries.length/pageSize));p=Math.min(count-1,Math.max(0,Number(p)||0));const batch=entries.slice(p*pageSize,(p+1)*pageSize);
+ const options=batch.map(x=>({label:x.name.slice(0,100),value:x.id,description:(catalog.formatPrice(x.price)+' · '+(catalog.effective(db,g,x).available?'Disponible':'En attente')).slice(0,100)}));
+ const text=batch.map(x=>(catalog.effective(db,g,x).available?'🟢':'🟠')+' **'+x.name.slice(0,80)+'** — '+catalog.formatPrice(x.price)).join('\n');
+ const components=[];if(options.length)components.push(row(new Select().setCustomId('cmdshop:item:'+m+':'+c+':'+p).setPlaceholder('Voir un article et son image').addOptions(options)));
+ components.push(row(button('cmdshop:page:'+m+':'+c+':'+(p-1),'Précédent').setDisabled(p===0),button('cmdshop:page:'+m+':'+c+':'+(p+1),'Suivant').setDisabled(p+1>=count),button('cmdshop:map:'+m,'Catégories')));
+ return {embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle(map+' — '+cat).setDescription(text||'Aucun article.').setFooter({text:'Page '+(p+1)+'/'+count+' · 🟢 Disponible · 🟠 En attente'})],components,allowedMentions:{parse:[]}};
+}
+function detail(db,g,m,c,p,id){
+ const item=list(db,g,maps[m],catalog.categories[c]).find(x=>x.id===id);if(!item)throw Error('Article introuvable.');
+ const state=catalog.effective(db,g,item),em=new EmbedBuilder().setColor(state.available?0x247765:0xb88635).setTitle(item.name.slice(0,256)).setDescription('**'+catalog.formatPrice(item.price)+'** · '+item.map+'\n'+(state.available?'🟢 '+state.reason:'🟠 '+state.reason+' — aucun débit possible.'));
+ if(item.className)em.setImage(catalog.imageUrl(item.className));
+ const controls=[button('cmdshop:page:'+m+':'+c+':'+p,'Retour')];
+ if(state.available)controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price,'Confirmer l’achat · '+catalog.formatPrice(item.price),Style.Success));
+ const ref=link(catalog.sourceUrl(item.className),'Image / fiche DayZ');if(ref)controls.push(ref);
+ if(state.available)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir une autre position, utilise /shop buy id:'+item.id+' avec X, Y, Z.'});
+ return {embeds:[em],components:[row(...controls)],allowedMentions:{parse:[]}};
+}
+async function handle(i,db,url){
+ if(!i.guildId)return false;const id=i.customId||'',g=i.guildId;
+ if(id==='panel_shop'&&list(db,g).length){await i.reply({...root(db,g,url),ephemeral:true});return true;}
+ if(!id.startsWith('cmdshop:')||id.startsWith('cmdshop:buy:'))return false;
+ const [,action,m,c,p]=id.split(':');let payload;
+ if(action==='home')payload=root(db,g,url);else if(action==='map')payload=groups(db,g,Number(m));else if(action==='category')payload=page(db,g,Number(m),Number(i.values?.[0]),0);else if(action==='page')payload=page(db,g,Number(m),Number(c),Number(p));else if(action==='item')payload=detail(db,g,Number(m),Number(c),Number(p),i.values?.[0]);else throw Error('Action inconnue.');
+ await i.update(payload);return true;
+}
+async function publishPanel(guild,db,url){
+ const g=guild.id,cfg=db.guilds?.[g];if(!cfg||!list(db,g).length)return false;
+ const channels=await guild.channels.fetch();const known=cfg.cmdShopPanel||{};
+ let ch=channels.get(known.channelId)||channels.get(cfg.channels?.shop);
+ const valid=x=>x?.guildId===g&&x.type===ChannelType.GuildText;
+ if(!valid(ch)){const exact=channels.filter(x=>valid(x)&&['shop','shop-dayz','shop-cmd-extinction','boutique'].includes(x.name.toLowerCase().replace(/^[^a-z]+/,'')));ch=exact.size===1?exact.first():exact.find(x=>x.topic==='CMD EXTINCTION RSS · Shop DayZ');}
+ if(!valid(ch)){const parent=channels.get(cfg.channels?.panel)?.parentId;ch=await guild.channels.create({name:'shop-cmd-extinction',type:ChannelType.GuildText,...(parent?{parent}:{}),topic:'CMD EXTINCTION RSS · Shop DayZ'});}
+ const title='🛒 CMD EXTINCTION — SHOP DAYZ';
+ const btns=[button('panel_shop','🛒 Ouvrir la boutique',Style.Success)];const web=link(url,'🌐 Boutique web');if(web)btns.push(web);
+ const payload={embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle(title).setDescription('Sakhal et Nasdara · Toutes les catégories, prix et images DayZ.\nChoisis la carte et l’article dans le menu privé.\n🟢 Disponible · 🟠 Livraison en attente de validation. Aucun débit pour les articles indisponibles.')],components:[row(...btns)],allowedMentions:{parse:[]}};
+ let msg=known.channelId===ch.id&&known.messageId?await ch.messages.fetch(known.messageId).catch(()=>null):null;
+ if(msg?.author?.id!==guild.client.user.id)msg=null;
+ if(!msg){const recent=await ch.messages.fetch({limit:50});msg=recent.find(x=>x.author.id===guild.client.user.id&&x.embeds?.[0]?.title===title);}
+ if(msg)await msg.edit(payload);else msg=await ch.send(payload);
+ if(!msg.pinned)await msg.pin().catch(()=>{});
+ const verified=await ch.messages.fetch({message:msg.id,force:true}).catch(()=>null);
+ cfg.cmdShopPanel={channelId:ch.id,messageId:msg.id};
+ console.log('RSS CMD shop panneau '+ch.id+'/'+msg.id+' épinglé='+Boolean(verified?.pinned));
+ return true;
+}
+module.exports={root,handle,list,detail,page,groups,publishPanel};
