@@ -21,4 +21,28 @@ async function plan(db,s,order){
  return {paths,originalHashes:originals.map(hash),updatedHashes:updated.map(hash),count:generated.count,originals,updated};
  }finally{ftp.close();}
 }
-module.exports={plan,append};
+async function apply(db,s,p,{status,backup}={}){
+ if(typeof status!=='function'||typeof backup!=='function')throw Error('Verified stopped status and durable backup required');
+ if(!['stopped','offline'].includes(await status(db,s)))throw Error('Server must be stopped');
+ if(JSON.stringify(p.paths)!==JSON.stringify(['db/events.xml','cfgeventspawns.xml']))throw Error('Invalid plan paths');
+ const ftp=await files.connect(db,s);
+ try{
+ const targets=p.paths.map(x=>s.restartMissionPath+'/'+x);
+ for(let i=0;i<2;i++){
+ const current=(await files.download(ftp,targets[i],0,8*1024*1024)).toString('utf8');
+ if(hash(current)!==p.originalHashes[i]||hash(p.originals[i])!==p.originalHashes[i]||hash(p.updated[i])!==p.updatedHashes[i])throw Error('Mission changed or invalid plan');
+ }
+ await backup({serverId:s.id,paths:p.paths,originals:p.originals,hashes:p.originalHashes});
+ for(let i=0;i<2;i++){
+ await ftp.uploadFrom(Readable.from([p.updated[i]]),targets[i]+'.extinction.tmp');
+ if(hash((await files.download(ftp,targets[i]+'.extinction.tmp',0,8*1024*1024)).toString('utf8'))!==p.updatedHashes[i])throw Error('Staging verification failed');
+ }
+ if(!['stopped','offline'].includes(await status(db,s)))throw Error('Server state changed');
+ for(let i=0;i<2;i++){
+ await ftp.rename(targets[i]+'.extinction.tmp',targets[i]);
+ if(hash((await files.download(ftp,targets[i],0,8*1024*1024)).toString('utf8'))!==p.updatedHashes[i])throw Error('Commit uncertain; restore from backup before starting');
+ }
+ return {status:'written_unverified',count:p.count};
+ }finally{ftp.close();}
+}
+module.exports={plan,append,apply};
