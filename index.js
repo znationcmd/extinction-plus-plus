@@ -156,6 +156,7 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
   client.application.commands.create(require('./deploy-commands').commands.find(c=>c.name==='shop').toJSON()).then(()=>console.log('Commande shop avec altitude enregistrée.')).catch(()=>console.error('Enregistrement shop indisponible.'));
   require('./shared/community-commands').register(client).then(()=>console.log('Commandes pass, quêtes, primes, factions, profil et tickets enregistrées.')).catch(()=>console.error('Commandes communautaires : enregistrement Discord indisponible.'));
@@ -187,6 +188,7 @@ client.on('interactionCreate', async interaction => {
     const catalogBuy=interaction.isButton()&&(interaction.customId||'').startsWith('cmdshop:buy:');
     let shopUrl;try{shopUrl=new URL(config.SHOP_URL||'http://localhost:3000/shop');shopUrl.searchParams.set('guildId',interaction.guildId);}catch{}
     if(catalogBuy){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
+    if(await require('./shared/cmd-pass-panels').handle(interaction,db))return;
     if(await require('./shared/rp-administration').handle(interaction,{db,saveDb,client}))return;
     if(await catalogUI.handle(interaction,db,shopUrl?.toString()))return;
     if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb,isAdmin}))return;
