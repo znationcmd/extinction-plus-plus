@@ -1,0 +1,102 @@
+{
+  "map": "sakhal",
+  "currency": "EUR",
+  "payInterval": null,
+  "groups": {
+    "Gouvernement": {
+      "Maire de Sakhal": 9000,
+      "Adjoint au maire": 7500,
+      "Juge": 7000,
+      "Procureur": 6500,
+      "Avocat": 5000,
+      "Banquier": 4500
+    },
+    "Forces de l'ordre": {
+      "Policier (Tchéka)": 4200,
+      "Garde-frontière": 4000,
+      "Police Militaire": 4500,
+      "Agent pénitentiaire": 3800,
+      "Agent secret (FSB)": 6000
+    },
+    "Forces armées": {
+      "Armée de Sakhal (Spetsnaz)": 8500,
+      "Wagner PMC": 5000,
+      "Mercenaire indépendant": 0
+    },
+    "Secours": {
+      "Pompier": 3800,
+      "Ambulancier": 3800,
+      "Secouriste en montagne": 4200
+    },
+    "Santé": {
+      "Médecin": 5000,
+      "Chirurgien": 6000,
+      "Infirmier": 3800,
+      "Pharmacien": 4000,
+      "Médecin légiste": 5500,
+      "Psychologue": 4500
+    },
+    "Recherche": {
+      "Scientifique": 5500,
+      "Chercheur ARCON": 6000,
+      "Biologiste": 5000,
+      "Technicien de laboratoire": 4000,
+      "Expert en contamination": 6500,
+      "Climatologue": 4800
+    },
+    "Nature & survie": {
+      "Chasseur": 3500,
+      "Pêcheur": 3200,
+      "Garde-chasse": 3800,
+      "Guide de survie": 4000
+    },
+    "BTP & industrie": {
+      "Vendeur": 3200
+    },
+    "Automobile": {
+      "Mécanicien": 4000,
+      "Dépanneur": 3800,
+      "Préparateur automobile": 4500,
+      "Concessionnaire": 5000,
+      "Transporteur": 3500
+    },
+    "Commerce": {
+      "Vendeur de vêtements": 3000,
+      "Armurier": 4500,
+      "Épicier": 3200,
+      "Restaurateur": 3800,
+      "Marchand ambulant": 0,
+      "Brocanteur": 0
+    },
+    "Activités maritimes": {
+      "Capitaine de bateau": 4500,
+      "Pêcheur professionnel": 3800,
+      "Garde-côte": 4200,
+      "Mécanicien naval": 4300
+    },
+    "Communication": {
+      "Journaliste": 3800,
+      "Reporter": 4000,
+      "Animateur radio": 3500,
+      "Technicien radio": 3800
+    },
+    "Activités illégales": {
+      "Contrebandier": 0,
+      "Trafiquant d'armes": 0,
+      "Trafiquant de carburant": 0,
+      "Chef de gang": 0,
+      "Pirate de route": 0,
+      "Mercenaire noir": 0,
+      "Péripatéticienne": 0
+    }
+  },
+  "bonuses": {
+    "police": 250,
+    "ems": 300,
+    "fire": 400,
+    "propertyCommissionPercent": 10,
+    "vehicleRepair": "client",
+    "specialDelivery": 500,
+    "exceptionalMission": 1000
+  }
+}
