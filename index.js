@@ -614,7 +614,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         const x = catalogBuy?null:interaction.options.getInteger('x');
         const z = catalogBuy?null:interaction.options.getInteger('z');
         const y = catalogBuy?null:interaction.options.getNumber('y');
-        const item = (cfg.shop || []).find(i=>i.id===id);
+        let item = (cfg.shop || []).find(i=>i.id===id);
         if (!item) return interaction.reply({ ephemeral:true, content:'❌ Item introuvable.' });
 
         if(catalogBuy&&(!item.cmdCatalog||String(item.price)!==interaction.customId.split(':')[3]))return interaction.reply({ephemeral:true,content:'Le prix ou l’article a changé. Recharge le shop.'});
@@ -623,11 +623,13 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         require('./dashboard/lib/multigame.cjs').validate({...item,serverId:item.serverId||item.server},db,interaction.guildId);
         const shopServer=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(shopServer&&(shopServer.enabled===false||shopServer.shopEnabled===false))throw new Error('Boutique désactivée sur ce serveur.');
         if(!Number.isSafeInteger(item.price)||item.price<0)throw new Error('Prix invalide.');
+        const orderQuantity=catalogBuy?Number(interaction.customId.split(':')[4]||1):(interaction.options.getInteger('quantite')??1);
+        item=catalog.withQuantity(item,orderQuantity);
         const account=getBankAccount(db,interaction.guildId,interaction.user.id);
         if(account.bank<item.price)return interaction.reply({ephemeral:true,content:'❌ Solde banque insuffisant.'});
         const idOrder=catalogBuy?'cmd-order-'+require('node:crypto').createHash('sha256').update([interaction.guildId,interaction.user.id,interaction.message.id,id].join(':')).digest('hex').slice(0,32):require('node:crypto').randomUUID();
         if((db.shopPurchases||[]).some(o=>o.id===idOrder))return interaction.reply({ephemeral:true,content:'Cette commande a déjà été enregistrée.'});
-        const purchase={id:idOrder,guildId:interaction.guildId,userId:interaction.user.id,itemId:id,itemName:item.name,game:item.game,server:item.serverId||item.server,map:item.map,x,z,...(Number.isFinite(y)?{y}:{}),price:item.price,status:'awaiting_staff',createdAt:new Date().toISOString()};
+        const purchase={id:idOrder,guildId:interaction.guildId,userId:interaction.user.id,itemId:id,itemName:item.name,game:item.game,server:item.serverId||item.server,map:item.map,x,z,...(Number.isFinite(y)?{y}:{}),price:item.price,unitPrice:item.unitPrice,orderQuantity:item.orderQuantity,status:'awaiting_staff',createdAt:new Date().toISOString()};
         const delivery={...purchase,serverId:item.serverId||item.server};
         const bridgeServer=item.deliveryMode==='bridge'?rconTools.findServer(db,interaction.guildId,item.serverId||item.server):null;
         if(item.deliveryMode==='bridge'){
@@ -644,7 +646,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         let arkServer;
         if(automatic){arkServer=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(!arkServer||arkServer.game!=='ark')throw new Error('Serveur ARK lié introuvable.');rconTools.getRconConfig(arkServer);purchase.status=delivery.status='processing';}
         account.bank-=item.price;
-        addBankTransaction(db,{guildId:interaction.guildId,userId:interaction.user.id,to:interaction.user.id,amount:-item.price,type:'shop_purchase',reason:item.name,orderId:idOrder});
+        addBankTransaction(db,{guildId:interaction.guildId,userId:interaction.user.id,to:interaction.user.id,amount:-item.price,type:'shop_purchase',reason:item.name+' × '+item.orderQuantity,orderId:idOrder});
         (db.shopPurchases||=[]).push(purchase);(db.deliveries||=[]).push(delivery);
         await saveDb(db);
         if(cfPrepared){let error;try{await cfPrepared.execute();}catch(e){error=e;}const current=await loadDb();for(const list of [current.shopPurchases,current.deliveries]){const row=list.find(r=>r.id===idOrder);row.status=error?'delivery_uncertain':'cftools_acknowledged';}await saveDb(current);return interaction.reply({ephemeral:true,content:error?`Commande ${idOrder} : livraison GameLabs non confirmée. Le staff doit vérifier avant toute nouvelle tentative.`:`Commande ${idOrder} acquittée par CFTools GameLabs. Vérifie ton inventaire en jeu.`});}
@@ -656,7 +658,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           await saveDb(current);
           return interaction.reply({ephemeral:true,content:error?`⚠️ Commande ${idOrder} : livraison à vérifier par le staff avant toute nouvelle tentative. Paiement conservé pour éviter une double livraison.`:`✅ Banque débitée. Commande ARK acquittée pour **${item.name}**. Vérifie l’inventaire en jeu.`});
         }
-        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} réservée pour X ${purchase.x}, altitude Y ${purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
+        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude Y ${purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
         if(['bridge','bridge_restart'].includes(item.deliveryMode))return interaction.reply({ephemeral:true,content:`Achat ${idOrder} enregistré. Livraison en attente de l’adaptateur du jeu ; consulte son état dans Livraisons.`});
         await sendLog(interaction,`🛒 Commande ${idOrder} — <@${interaction.user.id}> — ${item.name} — livraison manuelle sur ${item.server}`);
         return interaction.reply({ephemeral:true,content:`✅ Achat enregistré et banque débitée : **${item.name}**. Livraison par le staff en attente. Référence : ${idOrder}`});
@@ -714,3 +716,4 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
 });
 
 client.login(config.DISCORD_TOKEN);
+
