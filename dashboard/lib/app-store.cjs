@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const factionFlags=require('./faction-flags.cjs');
 const path = require('node:path');
 const pgModule = require('pg');
 const Pool = [pgModule.Pool, pgModule.Pool?.default, pgModule.default?.Pool, pgModule.default].find(v => typeof v === 'function');
@@ -58,12 +59,14 @@ async function write(file,value) {
       const live=(await c.query("SELECT data FROM extinction_app_state WHERE id='main' FOR UPDATE")).rows[0]?.data;
       if(!live) throw new Error('Stockage non initialisé.');
       const next=merge(base,value,{...base,...live});
+      factionFlags.assertUnique(next.factions);
       await c.query("UPDATE extinction_app_state SET data=$1, updated_at=NOW() WHERE id='main'",[JSON.stringify(next)]);
       await c.query('COMMIT'); snapshots.set(value,structuredClone(value));
     } catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {c.release();}
   } else {
     const live=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):base;
     const next=merge(base,value,{...base,...live});
+      factionFlags.assertUnique(next.factions);
     fs.mkdirSync(path.dirname(file),{recursive:true});
     const temp=`${file}.${process.pid}.tmp`;fs.writeFileSync(temp,JSON.stringify(next,null,2));fs.renameSync(temp,file);
     snapshots.set(value,structuredClone(value));
