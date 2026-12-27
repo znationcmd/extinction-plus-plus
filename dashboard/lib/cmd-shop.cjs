@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto'), source=JSON.parse(require('node:zlib').gunzipSync(Buffer.from(require('./cmd-shop-data.cjs'),'base64'))), restart=require('./restart-shop.cjs'), contents=require('./shop-items.cjs');
-if(!source.groups.some(g=>g.variants.some(v=>v.className==='DigitalCodeLock')))source.groups.push({sku:'digital-code-lock',name:'Cadenas digital',category:'Construction',type:'item',price:50000,variants:[{className:'DigitalCodeLock',quantity:1,standardMaps:['Chernarus','Livonia','Nasdara']}]});
+if(!source.groups.some(g=>g.variants.some(v=>v.className==='DigitalCodeLock')))source.groups.push({sku:'digital-code-lock',name:'Cadenas digital',category:'Construction',type:'item',price:50000,variants:[{className:'DigitalCodeLock',quantity:1,standardMaps:['Chernarus','Livonia','Nasdara','Sakhal']}]});
 for(const [sku,name,cls,price] of [['battery-9v','Pile 9 V','Battery9V',500],['electronic-repair-kit','Kit de réparation électronique','ElectronicRepairKit',5000]])if(!source.groups.some(g=>g.variants.some(v=>v.className===cls)))source.groups.push({sku,name,category:'Construction',type:'item',price,variants:[{className:cls,quantity:1}]});
 const categories=[...new Set(source.groups.map(g=>g.category))];
 const imageUrl=cls=>cls?'https://dayz.zipang.games/thumbs/items/'+encodeURIComponent(cls)+'.webp':null;
