@@ -1,3 +1,4 @@
+import CmdShopGrid from '../../components/CmdShopGrid';
 import DayZShopCatalog from '../../components/DayZShopCatalog';
 import catalog from '../../lib/dayz-shop-catalog.cjs';
 import {readDb} from '../../lib/db';
@@ -31,14 +32,15 @@ export default async function Shop({searchParams}) {
 
   return (
     <Shell>
-      <h2 className="mb-6 text-4xl font-black">Shop</h2>
-      <div className="card mb-6">
+      <h2 className="mb-6 text-4xl font-black">{shops.some(i=>i.cmdCatalog)?"SHOP CMD EXTINCTION — DAYZ":"Shop"}</h2>
+      {shops.some(i=>i.cmdCatalog)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)}/>}
+      {(!shops.some(i=>i.cmdCatalog)||shops.some(i=>!i.cmdCatalog))&&<div className="card mb-6">
         <h3 className="text-2xl font-black">Shop par serveur / map</h3>
         <p className="mt-2 text-white/70">Créer un item : /shop create jeu: DayZ serveur: MonServeur map: Sakhal name: Kit prix: 100</p>
         <p className="mt-2 text-white/70">Acheter : /shop buy id: ID x: 5000 z: 5000</p>
-      </div>
+      </div>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {shops.map(i => (
+        {shops.filter(i=>!i.cmdCatalog).map(i => (
           <div className="card" key={i.id || i.name}>
             <h3 className="text-2xl font-black">{i.name}</h3>
             <p>{i.guild || i.guildId || 'Global'} — {i.server || i.serverId || 'Serveur'} — {i.map || 'Map'}</p>
