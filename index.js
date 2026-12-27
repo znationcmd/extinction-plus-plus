@@ -167,6 +167,7 @@ client.once('clientReady', () => {
   require('./shared/game-log-worker').start({client,loadDb,saveDb});
   require('./shared/faction-fiches').register(client).then(()=>console.log('Fiches faction : commandes enregistrées.')).catch(()=>console.warn('Fiches faction : commandes indisponibles.'));
   require('./shared/faction-fiches').start({client,loadDb,saveDb});
+  require('./shared/rp-administration').start({client}).catch(e=>console.warn('RP : '+e.message));
   require('./shared/radio').start({client,loadDb,saveDb});
   require('./shared/nasdara').register(client).then(()=>console.log('Commande Nasdas enregistrée.')).catch(e=>console.error('Commande Nasdas indisponible :', e.message));
 });
@@ -186,6 +187,7 @@ client.on('interactionCreate', async interaction => {
     const catalogBuy=interaction.isButton()&&(interaction.customId||'').startsWith('cmdshop:buy:');
     let shopUrl;try{shopUrl=new URL(config.SHOP_URL||'http://localhost:3000/shop');shopUrl.searchParams.set('guildId',interaction.guildId);}catch{}
     if(catalogBuy){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
+    if(await require('./shared/rp-administration').handle(interaction,{db,saveDb,client}))return;
     if(await catalogUI.handle(interaction,db,shopUrl?.toString()))return;
     if(await require('./shared/rss-dayz').handle(interaction,{db,saveDb,isAdmin}))return;
     if(await require('./shared/faction-fiches').handle(interaction,{db,saveDb,isAdmin,client}))return;
