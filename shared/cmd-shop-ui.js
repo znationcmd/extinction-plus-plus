@@ -52,10 +52,9 @@ async function handle(i,db,url){
 async function publishPanel(guild,db,url){
  const g=guild.id,cfg=db.guilds?.[g];if(!cfg||!list(db,g).length)return false;
  const channels=await guild.channels.fetch();const known=cfg.cmdShopPanel||{};
- let ch=channels.get('1586633864393261057')||channels.get(known.channelId)||channels.get(cfg.channels?.shop);
+ const ch=channels.get('1438662871419453713');
  const valid=x=>x?.guildId===g&&x.type===ChannelType.GuildText;
- if(!valid(ch)){const exact=channels.filter(x=>valid(x)&&['shop','shop-dayz','shop-cmd-extinction','boutique'].includes(x.name.toLowerCase().replace(/^[^a-z]+/,'')));ch=exact.size===1?exact.first():exact.find(x=>x.topic==='CMD EXTINCTION RSS · Shop DayZ');}
- if(!valid(ch)){const parent=channels.get(cfg.channels?.panel)?.parentId;ch=await guild.channels.create({name:'shop-cmd-extinction',type:ChannelType.GuildText,...(parent?{parent}:{}),topic:'CMD EXTINCTION RSS · Shop DayZ'});}
+ if(!valid(ch))throw Error('Nouveau salon Shop Discord inaccessible.');
  const title='🛒 CMD EXTINCTION — SHOP DAYZ';
  const btns=[];const web=link(url,'🛒 Shop — choisir ma livraison');if(web)btns.push(web);btns.push(button('panel_shop','📱 Catalogue Discord',Style.Secondary));
  const payload={embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle(title).setDescription('Sakhal et Nasdara · Toutes les catégories, prix et images DayZ.\nOuvre le shop pour choisir la carte, le point de livraison et les articles. Tu peux aussi consulter le catalogue dans Discord.\n🟢 Disponible · 🟠 Livraison en attente de validation. Aucun débit pour les articles indisponibles.')],components:[row(...btns)],allowedMentions:{parse:[]}};
@@ -65,6 +64,11 @@ async function publishPanel(guild,db,url){
  if(msg)await msg.edit(payload);else msg=await ch.send(payload);
  if(!msg.pinned)await msg.pin().catch(()=>{});
  const verified=await ch.messages.fetch({message:msg.id,force:true}).catch(()=>null);
+ if(!verified?.pinned)throw Error('Épinglage du nouveau panneau non confirmé.');
+ if(known.channelId&&known.channelId!==ch.id&&known.messageId){
+  const previous=channels.get(known.channelId);const old=valid(previous)?await previous.messages.fetch(known.messageId).catch(()=>null):null;
+  if(old?.author?.id===guild.client.user.id&&old.embeds?.[0]?.title===title&&old.pinned){try{await old.unpin();console.log('RSS CMD shop ancien panneau désépinglé '+known.channelId);}catch{console.warn('RSS CMD shop ancien panneau : désépinglage non confirmé');}}
+ }
  cfg.cmdShopPanel={channelId:ch.id,messageId:msg.id};
  console.log('RSS CMD shop panneau '+ch.id+'/'+msg.id+' épinglé='+Boolean(verified?.pinned));
  return true;
