@@ -144,7 +144,19 @@ async function aiAnswer(message) {
  return result.answer.slice(0,1750)+'\n\nGuide local gratuit • Aide : '+(process.env.DASHBOARD_URL||'https://dashboard-production-e07b.up.railway.app')+'/help';
 }
 
+async function publishXboxPcShop(){
+ const channel=await client.channels.fetch('1513807186894258267');
+ if(!channel?.guildId||!channel.isTextBased()||typeof channel.send!=='function')throw Error('Salon Xbox/PC inaccessible');
+ const url=new URL(process.env.DASHBOARD_URL||'https://dashboard-production-e07b.up.railway.app');url.pathname='/shop';url.searchParams.set('guildId',channel.guildId);
+ const title='🛒 EXTINCTION++ RSS — SHOP XBOX & PC';
+ const payload={embeds:[new EmbedBuilder().setTitle(title).setColor(0x7c3aed).setDescription('Xbox : Chernarus • Livonia\nPC : LuxRedux • Namalsk • Deer Isle\nConsulte le catalogue et les cartes. Achats et salaires uniquement après activation des serveurs.')],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('🛒 Ouvrir le SHOP').setStyle(ButtonStyle.Link).setURL(url.toString()))]};
+ const messages=await channel.messages.fetch({limit:100});
+ const existing=messages.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.title===title));
+ if(existing)await existing.edit(payload);else await channel.send(payload);
+ console.log('SHOP Xbox/PC publié dans '+channel.id);
+}
 client.once('clientReady', () => {
+ publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
   client.application.commands.create(require('./deploy-commands').commands.find(c=>c.name==='shop').toJSON()).then(()=>console.log('Commande shop avec altitude enregistrée.')).catch(()=>console.error('Enregistrement shop indisponible.'));
   require('./shared/community-commands').register(client).then(()=>console.log('Commandes pass, quêtes, primes, factions, profil et tickets enregistrées.')).catch(()=>console.error('Commandes communautaires : enregistrement Discord indisponible.'));
   require('./shared/arcade-commands').register(client).then(()=>console.log('Commandes casino, loterie et mini-jeux enregistrées.')).catch(()=>console.error('Enregistrement des commandes arcade indisponible.'));
