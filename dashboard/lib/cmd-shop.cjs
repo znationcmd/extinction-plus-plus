@@ -6,6 +6,7 @@ const sourceUrl=cls=>cls?'https://dayz.zipang.games/fr/items/'+encodeURIComponen
 const formatPrice=n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
 function mapName(s){const m=String(s?.map||'').toLowerCase();return m.includes('sakhal')?'Sakhal':m.includes('nasdar')?'Nasdara':null;}
 function ready(db,g,s,item){
+ if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};
  if(item.deliveryMode!=='dayz_restart')return {ok:false,reason:'Mode de livraison à vérifier'};
  if(!item.className)return {ok:false,reason:'Classe exacte à confirmer'};
  if(!s||s.guildId!==g||s.enabled===false||s.shopEnabled===false||s.game!=='dayz_ps'||!mapName(s))return {ok:false,reason:'Serveur indisponible'};
@@ -19,7 +20,7 @@ function rowsFor(g,s){
  const map=mapName(s);if(!map||s.game!=='dayz_ps'||s.guildId!==g)return [];
  return source.groups.flatMap(group=>group.variants.map(v=>{
  const id='cmd-'+crypto.createHash('sha256').update([g,s.id,group.sku,v.className||'pending'].join('|')).digest('hex').slice(0,18);
- return {id,cmdCatalog:true,cmdSku:group.sku,groupName:group.name,variant:v.variant,name:group.name+(v.variant?' — '+v.variant:''),price:group.price,category:group.category,type:group.type,game:'dayz_ps',serverId:s.id,server:s.name||map,map,className:v.className||'',quantity:v.quantity,...(v.extra?{kitItems:JSON.stringify([{className:v.className,quantity:v.quantity},{className:v.extra,quantity:1}])}:{}),imageUrl:imageUrl(v.className),sourceUrl:sourceUrl(v.className),deliveryMode:'dayz_restart',standardMaps:v.standardMaps,hidden:false};
+ return {id,cmdCatalog:true,cmdSku:group.sku,groupName:group.name,variant:v.variant,name:group.name+(v.variant?' — '+v.variant:''),price:group.price,...(group.pricePending?{cmdPricePending:true}:{}),category:group.category,type:group.type,game:'dayz_ps',serverId:s.id,server:s.name||map,map,className:v.className||'',quantity:v.quantity,...(v.extra?{kitItems:JSON.stringify([{className:v.className,quantity:v.quantity},{className:v.extra,quantity:1}])}:{}),imageUrl:imageUrl(v.className),sourceUrl:sourceUrl(v.className),deliveryMode:'dayz_restart',standardMaps:v.standardMaps,hidden:false};
  }));
 }
 function sync(db,g,servers){
