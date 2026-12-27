@@ -1,7 +1,7 @@
 {
   "map": "sakhal",
   "currency": "EUR",
-  "payInterval": null,
+  "payInterval": "monthly",
   "groups": {
     "Gouvernement": {
       "Maire de Sakhal": 9000,
@@ -98,5 +98,6 @@
     "vehicleRepair": "client",
     "specialDelivery": 500,
     "exceptionalMission": 1000
-  }
+  },
+  "payrollEnabled": false
 }
