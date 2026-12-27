@@ -6,6 +6,7 @@ const sourceUrl=cls=>cls?'https://dayz.zipang.games/fr/items/'+encodeURIComponen
 const formatPrice=n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
 function mapName(s){const m=String(s?.map||'').toLowerCase();return m.includes('sakhal')?'Sakhal':m.includes('nasdar')?'Nasdara':null;}
 function ready(db,g,s,item){
+ if(item.cmdVehicle)return {ok:false,reason:'Véhicule : respawn CE et livraison à valider sur cette carte'};
  if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};
  if(item.deliveryMode!=='dayz_restart')return {ok:false,reason:'Mode de livraison à vérifier'};
  if(!item.className)return {ok:false,reason:'Classe exacte à confirmer'};
@@ -20,7 +21,7 @@ function rowsFor(g,s){
  const map=mapName(s);if(!map||s.game!=='dayz_ps'||s.guildId!==g)return [];
  return source.groups.flatMap(group=>group.variants.map(v=>{
  const id='cmd-'+crypto.createHash('sha256').update([g,s.id,group.sku,v.className||'pending'].join('|')).digest('hex').slice(0,18);
- return {id,cmdCatalog:true,cmdSku:group.sku,groupName:group.name,variant:v.variant,name:group.name+(v.variant?' — '+v.variant:''),price:group.price,...(group.pricePending?{cmdPricePending:true}:{}),category:group.category,type:group.type,game:'dayz_ps',serverId:s.id,server:s.name||map,map,className:v.className||'',quantity:v.quantity,...(v.extra?{kitItems:JSON.stringify([{className:v.className,quantity:v.quantity},{className:v.extra,quantity:1}])}:{}),imageUrl:imageUrl(v.className),sourceUrl:sourceUrl(v.className),deliveryMode:'dayz_restart',standardMaps:v.standardMaps,hidden:false};
+ return {id,cmdCatalog:true,cmdSku:group.sku,groupName:group.name,variant:v.variant,name:group.name+(v.variant?' — '+v.variant:''),price:group.price,...(group.pricePending?{cmdPricePending:true}:{}),category:group.category,type:group.type,game:'dayz_ps',serverId:s.id,server:s.name||map,map,className:v.className||'',quantity:v.quantity,...(v.extra?{kitItems:JSON.stringify([{className:v.className,quantity:v.quantity},{className:v.extra,quantity:1}])}:{}),imageUrl:imageUrl(v.className),sourceUrl:sourceUrl(v.className),deliveryMode:group.vehicle?'dayz_vehicle_ce':'dayz_restart',...(group.vehicle?{cmdVehicle:true,vehicleLifetimeHours:168,vehicleRestockSeconds:300,vehicleRespawn:true,eventMaps:v.eventMaps||[]}:{}),standardMaps:v.standardMaps,hidden:false};
  }));
 }
 function sync(db,g,servers){
@@ -29,6 +30,7 @@ function sync(db,g,servers){
  let changed=false,added=0,active=0,total=0;
  for(const s of servers){for(const row of rowsFor(g,s)){
  total++;const current=existing.get(row.id);
+ if(current?.cmdCatalog&&row.cmdVehicle&&!current.cmdVehicle){Object.assign(current,{cmdVehicle:true,category:'Véhicules',deliveryMode:'dayz_vehicle_ce',vehicleLifetimeHours:168,vehicleRestockSeconds:300,vehicleRespawn:true,eventMaps:row.eventMaps,enabled:false,cmdCatalogReady:false});changed=true;}
  const status=ready(db,g,s,current||row);
  if(status.ok)active++;
  if(!current){shop.push({...row,enabled:status.ok,cmdCatalogReady:status.ok,createdAt:new Date().toISOString()});added++;changed=true;}
@@ -44,4 +46,7 @@ function effective(db,g,item){
  const status=ready(db,g,s,item);
  return {available:status.ok&&item.enabled!==false&&!item.hidden,reason:item.hidden?'Masqué':status.ok&&item.enabled===false?'Désactivé par le staff':status.reason};
 }
-module.exports={source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
+function maxQuantity(item){if(item.cmdVehicle)return 1;const total=contents.items(item).reduce((n,i)=>n+i.quantity,0);return Math.floor(100/total);}
+function withQuantity(item,quantity){if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100)throw Error('Quantité entière de 1 à 100 requise.');if(quantity!==1&&(!item.cmdCatalog||item.cmdVehicle||item.deliveryMode!=='dayz_restart'))throw Error('Quantité multiple réservée aux articles DayZ du catalogue.');if(quantity===1)return {...item,orderQuantity:1,unitPrice:item.price};if(quantity>maxQuantity(item))throw Error('Quantité maximale : '+maxQuantity(item)+' lot(s) pour cet article.');const items=contents.items(item).map(i=>({...i,quantity:i.quantity*quantity}));const price=item.price*quantity;if(!Number.isSafeInteger(price)||price<0)throw Error('Prix total invalide.');return {...item,price,orderQuantity:quantity,unitPrice:item.price,quantity:items[0].quantity,...(item.kitItems?{kitItems:JSON.stringify(items)}:{})};}
+module.exports={maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
+
