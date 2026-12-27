@@ -135,6 +135,7 @@ const commands = [
       .addNumberOption(o => o.setName('y').setDescription('Altitude Y exacte (facultative)').setRequired(false)))
     .addSubcommand(s => s.setName('buy').setDescription('Acheter un item')
       .addStringOption(o => o.setName('id').setDescription('ID item').setRequired(true))
+      .addIntegerOption(o => o.setName('quantite').setDescription('Nombre de lots DayZ (1 à 100)').setMinValue(1).setMaxValue(100).setRequired(false))
       .addStringOption(o => o.setName('playerid').setDescription('SteamID/EOS ID ARK ou pseudo').setRequired(false))
       .addIntegerOption(o => o.setName('x').setDescription('Coordonnée X livraison').setRequired(false))
       .addIntegerOption(o => o.setName('z').setDescription('Coordonnée Z livraison').setRequired(false))
@@ -215,3 +216,4 @@ const rest = new REST({ version: '10' }).setToken(config.DISCORD_TOKEN);
 })();
 
 }
+
