@@ -24,30 +24,29 @@ function page(db,g,m,c,p){
  components.push(row(button('cmdshop:page:'+m+':'+c+':'+(p-1),'Précédent').setDisabled(p===0),button('cmdshop:page:'+m+':'+c+':'+(p+1),'Suivant').setDisabled(p+1>=count),button('cmdshop:map:'+m,'Catégories')));
  return {embeds:[new EmbedBuilder().setColor(0x9b2626).setTitle(map+' — '+cat).setDescription(text||'Aucun article.').setFooter({text:'Page '+(p+1)+'/'+count+' · 🟢 Disponible · 🟠 En attente'})],components,allowedMentions:{parse:[]}};
 }
+function quantityMax(item){try{return catalog.maxQuantity(item);}catch{return 1;}}
 function detail(db,g,m,c,p,id,qty=1){
  const item=list(db,g,maps[m],catalog.categories[c]).find(x=>x.id===id);if(!item)throw Error('Article introuvable.');
- const state=catalog.effective(db,g,item),order=state.available?catalog.withQuantity(item,qty):item,em=new EmbedBuilder().setColor(state.available?0x247765:0xb88635).setTitle(item.name.slice(0,256)).setDescription('**'+catalog.formatPrice(order.price)+'** · '+item.map+(state.available?' · '+qty+' lot(s)':'')+'\n'+(state.available?'🟢 '+state.reason:'🟠 '+state.reason+' — aucun débit possible.'));
+ const state=catalog.effective(db,g,item),max=quantityMax(item);if(!Number.isInteger(qty)||qty<1||qty>max)throw Error('Quantité maximale : '+max+' lot(s).');const order=catalog.withQuantity(item,qty),em=new EmbedBuilder().setColor(state.available?0x247765:0xb88635).setTitle(item.name.slice(0,256)).setDescription('**'+catalog.formatPrice(order.price)+'** · '+item.map+' · '+qty+' lot(s)'+'\n'+(state.available?'🟢 '+state.reason:'🟠 '+state.reason+' — aucun débit possible.'));
  if(item.className){em.setImage(catalog.imageUrl(item.className));em.addFields({name:'Classe DayZ / Nitrado',value:item.className});}if(item.cmdVehicle)em.addFields({name:'Respawn CE',value:'Durée configurée : '+item.vehicleLifetimeHours+' h · délai de réapparition '+item.vehicleRestockSeconds+' s. Activation après essai serveur.'});
  const controls=[button('cmdshop:page:'+m+':'+c+':'+p,'Retour')];
- if(state.available){controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price+':'+qty,'Confirmer · '+catalog.formatPrice(order.price),Style.Success));if(catalog.maxQuantity(item)>1)controls.unshift(button('cmdshop:qty:'+m+':'+c+':'+p+':'+item.id,'Quantité : '+qty,Style.Primary));}
+ if(state.available){controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price+':'+qty,'Confirmer · '+catalog.formatPrice(order.price),Style.Success));}if(max>1)controls.unshift(button('cmdshop:qty:'+m+':'+c+':'+p+':'+item.id,'Quantité : '+qty,Style.Primary));
  const ref=link(catalog.sourceUrl(item.className),'Image / fiche DayZ');if(ref)controls.push(ref);
  if(state.available)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir une autre position, utilise /shop buy id:'+item.id+' avec X, Y, Z.'});
  return {embeds:[em],components:[row(...controls)],allowedMentions:{parse:[]}};
 }
+async function openQuantity(i){const [,action,m,c,p,itemId]=(i.customId||'').split(':');if(!i.guildId||action!=='qty'||!/^cmd-[a-f0-9]{18}$/.test(itemId||'')||![m,c,p].every(x=>/^\d+$/.test(x||'')))throw Error('Sélection invalide.');await i.showModal(new Modal().setCustomId('cmdshop:qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots, selon article)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;}
+const update=(i,payload)=>i.deferred?i.editReply(payload):i.update(payload);
 async function handle(i,db,url){
  if(!i.guildId)return false;const id=i.customId||'',g=i.guildId;
  if(id==='panel_shop'&&list(db,g).length){await i.reply({...root(db,g,url),ephemeral:true});return true;}
  if(!id.startsWith('cmdshop:')||id.startsWith('cmdshop:buy:'))return false;
  const [,action,m,c,p,itemId]=id.split(':');let payload;
- if(action==='qty'){
- const item=list(db,g,maps[Number(m)],catalog.categories[Number(c)]).find(x=>x.id===itemId);
- if(!item||!catalog.effective(db,g,item).available)throw Error('Article indisponible.');
- const max=catalog.maxQuantity(item);await i.showModal(new Modal().setCustomId('cmdshop:qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots (1 à '+max+')').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;
- }
- if(action==='qtysubmit'){const raw=i.fields.getTextInputValue('qty');if(!/^\d{1,3}$/.test(raw))throw Error('Quantité invalide.');payload=detail(db,g,Number(m),Number(c),Number(p),itemId,Number(raw));await i.update(payload);return true;}
- if(action==='vehicles'){const cat=catalog.categories.indexOf('Véhicules');payload=page(db,g,Number(m),cat,0);await i.update(payload);return true;}
+ if(action==='qty')return openQuantity(i);
+ if(action==='qtysubmit'){const raw=i.fields.getTextInputValue('qty');if(!/^\d{1,3}$/.test(raw))throw Error('Quantité invalide.');payload=detail(db,g,Number(m),Number(c),Number(p),itemId,Number(raw));await update(i,payload);return true;}
+ if(action==='vehicles'){const cat=catalog.categories.indexOf('Véhicules');payload=page(db,g,Number(m),cat,0);await update(i,payload);return true;}
  if(action==='home')payload=root(db,g,url);else if(action==='map')payload=groups(db,g,Number(m));else if(action==='category')payload=page(db,g,Number(m),Number(i.values?.[0]),0);else if(action==='page')payload=page(db,g,Number(m),Number(c),Number(p));else if(action==='item')payload=detail(db,g,Number(m),Number(c),Number(p),i.values?.[0]);else throw Error('Action inconnue.');
- await i.update(payload);return true;
+ await update(i,payload);return true;
 }
 async function publishPanel(guild,db,url){
  const g=guild.id,cfg=db.guilds?.[g];if(!cfg||!list(db,g).length)return false;
@@ -73,5 +72,5 @@ async function publishPanel(guild,db,url){
  console.log('RSS CMD shop panneau '+ch.id+'/'+msg.id+' épinglé='+Boolean(verified?.pinned));
  return true;
 }
-module.exports={root,handle,list,detail,page,groups,publishPanel};
+module.exports={root,handle,openQuantity,list,detail,page,groups,publishPanel};
 
