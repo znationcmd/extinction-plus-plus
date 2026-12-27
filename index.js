@@ -158,7 +158,7 @@ async function publishXboxPcShop(){
 client.once('clientReady', () => {
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
-  client.application.commands.create(require('./deploy-commands').commands.find(c=>c.name==='shop').toJSON()).then(()=>console.log('Commande shop avec altitude enregistrée.')).catch(()=>console.error('Enregistrement shop indisponible.'));
+  for(const name of ['shop','bank','economy']){const command=require('./deploy-commands').commands.find(c=>c.name===name);if(command)client.application.commands.create(command.toJSON()).then(()=>console.log('Commande /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement /'+name+' indisponible:',e.code||e.name));}
   require('./shared/community-commands').register(client).then(()=>console.log('Commandes pass, quêtes, primes, factions, profil et tickets enregistrées.')).catch(()=>console.error('Commandes communautaires : enregistrement Discord indisponible.'));
   require('./shared/arcade-commands').register(client).then(()=>console.log('Commandes casino, loterie et mini-jeux enregistrées.')).catch(()=>console.error('Enregistrement des commandes arcade indisponible.'));
   console.log(`✅ Bot connecté : ${client.user.tag}`);
