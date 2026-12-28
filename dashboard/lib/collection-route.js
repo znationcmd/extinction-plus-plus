@@ -24,15 +24,15 @@ export function clean(body,fields) {
 export const common={name:'string',title:'string',description:'string',game:'string',serverId:'string',enabled:'boolean'};
 export function collection(key,fields=common,{guildShop=false,readOnly=false,validate}={}) {
   async function list(db,id){if(guildShop){db.guilds[id]||={id,servers:[],shop:[]};return db.guilds[id].shop||=[];}return db[key]||=[];}
-  const GET=guarded(async()=>{const db=await readDb();return Response.json(await list(db,await activeGuild()));});
+  const GET=guarded(async()=>{const db=await readDb();const id=await activeGuild();return Response.json((await list(db,id)).filter(x=>guildShop||x.guildId===id));});
   async function mutate(req,remove=false) {
     const id=await activeGuild(),body=await req.json(),db=await readDb(),items=await list(db,id);
-    const target=items.findIndex(x=>x.id===body.id);
+    const target=items.findIndex(x=>x.id===body.id&&(guildShop||x.guildId===id));
     if(req.method!=='POST' && target<0)throw Object.assign(new Error('Élément introuvable.'),{status:404});
     if(remove)items.splice(target,1);
     else {
       const data=clean(body,fields);
-      if(data.serverId && ![...(db.connectedServers||[]),...(db.guilds[id]?.servers||[])].some(s=>s.id===data.serverId||s.name===data.serverId))throw new Error('Serveur introuvable dans ce Discord.');
+      if(data.serverId && ![...(db.connectedServers||[]).filter(s=>s.guildId===id),...(db.guilds[id]?.servers||[])].some(s=>s.id===data.serverId||s.name===data.serverId))throw new Error('Serveur introuvable dans ce Discord.');
       if(validate)validate({...items[target],...data},db,id);
       if(req.method==='POST')items.push({id:crypto.randomUUID(),...data,guildId:id,createdAt:new Date().toISOString()});
       else items[target]={...items[target],...data,guildId:id,updatedAt:new Date().toISOString()};
