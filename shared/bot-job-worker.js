@@ -12,11 +12,15 @@ function start({client,loadDb,saveDb}){
         const guild=await client.guilds.fetch(job.guild_id);
         const member=await guild.members.fetch(job.actor_id);
         const roles=(await(await access.ready()).query('SELECT role_ids FROM dayz_mod_access WHERE guild_id=$1',[job.guild_id])).rows[0]?.role_ids||[];
-        if(!access.allowed(guild.ownerId===job.actor_id,[...member.roles.cache.keys()],roles))throw new Error('Les droits du demandeur ont été retirés.');
+        if(job.kind==='dayz_panel_restart'){
+          const statusPanel=require('./dayz-status-panel');
+          if(job.payload.channelId!==statusPanel.CHANNEL||job.payload.action!=='restart'||!statusPanel.staff(guild,member,job.actor_id))throw new Error('Redémarrage DayZ non autorisé.');
+        }else if(!access.allowed(guild.ownerId===job.actor_id,[...member.roles.cache.keys()],roles))throw new Error('Les droits du demandeur ont été retirés.');
         if(job.kind==='rcon'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await rcon.send(server,job.payload.command);}
         else if(job.kind==='whitelist'){result=await require('./whitelist-review').review({guild,db,requestId:job.payload.requestId,decision:job.payload.decision,actorId:job.actor_id,saveDb});}
         else if(job.kind==='cftools'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('../dashboard/lib/external-admin.cjs').cfExecute({...server,guildId:job.guild_id},job.payload);}
         else if(job.kind==='restart_recover'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await require('./restart-shop-worker').recover({db,server:{...server,guildId:job.guild_id},...job.payload,actorId:job.actor_id,saveDb});}
+        else if(job.kind==='dayz_panel_restart'){const statusPanel=require('./dayz-status-panel');const server=statusPanel.servers(db,job.guild_id).find(s=>String(s.id)===String(job.payload.serverId));if(!server||!require('../dashboard/lib/panel-api.cjs').configured(server))throw new Error('Serveur DayZ non lié ou désactivé.');result=await require('./restart-shop-worker').power({db,server,action:'restart',actorId:job.actor_id,saveDb});console.log('DAYZ STATUS : demande de redémarrage traitée pour '+String(server.map||server.name));}
         else if(job.kind==='power'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('./restart-shop-worker').power({db,server:{...server,guildId:job.guild_id},action:job.payload.action,actorId:job.actor_id,saveDb});}
         else if(job.kind==='ticket'){
           const row=db.tickets?.find(t=>t.id===job.payload.ticketId&&t.guildId===job.guild_id);
@@ -33,7 +37,7 @@ function start({client,loadDb,saveDb}){
         }
         else throw new Error('Action inconnue.');
         await lock.query("UPDATE extinction_bot_jobs SET status='succeeded',result=$2,updated_at=NOW() WHERE id=$1",[job.id,String(result||'Commande acquittée.').slice(0,8000)]);
-      }catch(e){await lock.query("UPDATE extinction_bot_jobs SET status=$3,result=$2,updated_at=NOW() WHERE id=$1",[job.id,String(e.message).slice(0,1000),['rcon','power','ticket','cftools','restart_recover'].includes(job.kind)?'uncertain':'failed']);}}
+      }catch(e){await lock.query("UPDATE extinction_bot_jobs SET status=$3,result=$2,updated_at=NOW() WHERE id=$1",[job.id,String(e.message).slice(0,1000),['rcon','power','ticket','cftools','restart_recover','dayz_panel_restart'].includes(job.kind)?'uncertain':'failed']);}}
     }catch(e){console.error('File du bot : opération indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1702)').catch(()=>{});lock.release();}busy=false;}}
   tick();const timer=setInterval(tick,5000);timer.unref();
 }

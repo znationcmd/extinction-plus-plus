@@ -156,6 +156,7 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  require('./shared/dayz-status-panel').start({client,loadDb});
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
@@ -179,6 +180,7 @@ client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',r
 
 client.on('interactionCreate', async interaction => {
   try {
+    if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
     if(await require('./shared/rss-tickets').handle(interaction,{loadDb,saveDb,client}))return;
     const shopControl=interaction.customId||'';
     if(shopControl.startsWith('cmdshop:qty:'))return await require('./shared/cmd-shop-ui').openQuantity(interaction);
