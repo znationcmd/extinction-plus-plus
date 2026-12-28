@@ -12,19 +12,21 @@ function validate(s){
 function prepare(db,s,item,position){
  validate(s);if(!s.restartShopEnabled||s.enabled===false)throw new Error('Livraison au redémarrage désactivée.');
  const m=map(db,s);if(!m||m.worldCoordinates!==true||![m.xMin,m.xMax,m.yMin,m.yMax].every(Number.isFinite)||m.xMin>=m.xMax||m.yMin>=m.yMax)throw new Error('Carte de livraison calibrée introuvable pour ce serveur.');
- const {x,y,z}=position;if(![x,y,z].every(Number.isFinite)||x<m.xMin||x>m.xMax||z<m.yMin||z>m.yMax||y< -100||y>3000)throw new Error('Position hors carte ou altitude invalide. X, Z et altitude Y sont obligatoires.');
+ const {x,y,z}=position;if(![x,z].every(Number.isFinite)||x<m.xMin||x>m.xMax||z<m.yMin||z>m.yMax||(y==null?s.restartCEValidated!==true:!Number.isFinite(y)||y< -100||y>3000))throw new Error('Position hors carte ou altitude invalide. X/Z requis ; altitude Y facultative uniquement sur CE validé.');
  const items=contents.items(item);if(items.some(i=>!s.restartClasses.includes(i.className)))throw new Error('Cet article contient une classe non testée sur ce serveur.');
- return {serverId:s.id,items,x,y,z,deliveryMode:'dayz_restart',status:'restart_queued'};
+ return {serverId:s.id,items,x,y:y??null,z,deliveryMode:'dayz_restart',status:'restart_queued'};
 }
 function active(db,s){return (db.restartBatches||[]).find(b=>b.guildId===s.guildId&&b.serverId===s.id&&!['complete','reviewed','rejected'].includes(b.status));}
 function begin(db,s,actorId){
  validate(s);if(!s.restartShopEnabled)throw new Error('Livraison au redémarrage non activée.');if(active(db,s))throw new Error('Un lot est déjà en cours ou demande une vérification.');
- const orders=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued').slice(0,20);
+ const queued=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued');
+ const orders=queued[0]?.y==null?queued.slice(0,1):queued.filter(d=>d.y!=null).slice(0,20);
  if(!orders.length)return null;
  for(const d of orders)prepare(db,s,{kitItems:JSON.stringify(d.items)},{x:d.x,y:d.y,z:d.z});
- const objects=orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
+ const ceOrder=orders[0].y==null?{id:orders[0].id,x:orders[0].x,z:orders[0].z,items:orders[0].items}:null;
+ const objects=ceOrder?[]:orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
  if(objects.length>500)throw new Error('500 objets maximum par lot ; réduire les commandes en attente.');
- const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),createdAt:new Date().toISOString()};
+ const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),...(ceOrder?{ceOrder}:{}),createdAt:new Date().toISOString()};
  (db.restartBatches||=[]).push(batch);for(const d of orders)updateOrder(db,d.id,s.guildId,{status:'restart_reserved',restartBatchId:batch.id});return batch;
 }
 function updateOrder(db,id,gid,fields){for(const key of ['deliveries','shopPurchases']){const r=db[key]?.find(d=>d.id===id&&d.guildId===gid);if(r)Object.assign(r,fields);}}
