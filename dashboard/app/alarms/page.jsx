@@ -38,6 +38,6 @@ export default async function Page() {
           </div>
         )}
       </div>
-    <ModuleEditor endpoint="/api/alarms" fields={[{"name": "name", "label": "Nom", "required": true}, {"name": "game", "label": "Jeu"}, {"name": "serverId", "label": "Serveur (ID ou nom)"}, {"name":"autoBan","label":"Ajouter les intrus au fichier ban.txt configuré (chargement par le jeu requis)","type":"boolean"},{"name":"allowed","label":"Joueurs autorisés (UID ou pseudos, séparés par des virgules)","type":"strings"}, {"name": "enabled", "label": "Activé", "type": "boolean"}, {"name": "x", "label": "Position X", "type": "number"}, {"name": "z", "label": "Position Z", "type": "number"}, {"name": "radius", "label": "Rayon", "type": "number"}]} /></Shell>
+    <ModuleEditor endpoint="/api/alarms" fields={[{name:"recipientUserId",label:"ID Discord du membre destinataire des MP"},{"name": "name", "label": "Nom", "required": true}, {"name": "game", "label": "Jeu"}, {"name": "serverId", "label": "Serveur (ID ou nom)"}, {"name":"autoBan","label":"Ajouter les intrus au fichier ban.txt configuré (chargement par le jeu requis)","type":"boolean"},{"name":"allowed","label":"Joueurs autorisés (UID ou pseudos, séparés par des virgules)","type":"strings"}, {"name": "enabled", "label": "Activé", "type": "boolean"}, {"name": "x", "label": "Position X", "type": "number"}, {"name": "z", "label": "Position Z", "type": "number"}, {"name": "radius", "label": "Rayon", "type": "number"}]} /></Shell>
   );
 }
