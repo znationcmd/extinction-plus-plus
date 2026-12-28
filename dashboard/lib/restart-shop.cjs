@@ -22,7 +22,7 @@ function begin(db,s,actorId){
  const orders=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued').slice(0,20);
  if(!orders.length)return null;
  for(const d of orders)prepare(db,s,{kitItems:JSON.stringify(d.items)},{x:d.x,y:d.y,z:d.z});
- const objects=orders.flatMap(d=>d.items.flatMap(i=>Array.from({length:i.quantity},()=>({name:i.className,pos:[d.x,d.y,d.z],ypr:[0,0,0],scale:1,enableCEPersistency:true}))));
+ const objects=orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
  if(objects.length>500)throw new Error('500 objets maximum par lot ; réduire les commandes en attente.');
  const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),createdAt:new Date().toISOString()};
  (db.restartBatches||=[]).push(batch);for(const d of orders)updateOrder(db,d.id,s.guildId,{status:'restart_reserved',restartBatchId:batch.id});return batch;
