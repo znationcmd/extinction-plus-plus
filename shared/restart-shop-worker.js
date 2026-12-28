@@ -4,6 +4,7 @@ const model=require('../dashboard/lib/restart-shop.cjs');
 const files=require('./game-files');
 const panel=require('../dashboard/lib/panel-api.cjs');
 const servers=require('./rcon-tools');
+const ce=require('./ce-shop-ftp');
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
@@ -33,19 +34,25 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    const status=(await (deps.status||panel.status)(db,s)).status;
    if(b.status==='requested'){
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
-    await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
+    if(b.ceOrder){if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
-    b.status='writing';await saveDb(db);await (deps.write||write)(db,s,b,b.payload,deps);
+    b.status='writing';await saveDb(db);if(b.ceOrder){await ce.apply(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
     b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='waiting_start';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_start'){
     if(!running(status)){if(now-b.changedAt>900000)throw new Error('Démarrage non confirmé.');continue;}
     b.status='loading';b.startedObservedAt=now;await saveDb(db);
+   }else if(b.status==='ce_cleanup_stop'){
+    if(!stopped(status)){if(now-b.changedAt>900000)throw Error('CE cleanup stop not confirmed');continue;}
+    b.status='clearing';await saveDb(db);await ce.restore(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='ce_cleanup_start';b.changedAt=now;await saveDb(db);
+   }else if(b.status==='ce_cleanup_start'){
+    if(!running(status)){if(now-b.changedAt>900000)throw Error('CE cleanup start not confirmed');continue;}b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }else if(b.status==='loading'){
     if(!running(status))throw new Error('Serveur interrompu avant le nettoyage.');
     if(now-b.startedObservedAt<b.bootSeconds*1000)continue;
+    if(b.ceOrder){b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }
@@ -62,7 +69,7 @@ async function recover({db,server,batchId,note,actorId,saveDb,...deps}){
  if(!b||b.status!=='uncertain')throw new Error('Lot incertain introuvable.');
  if(typeof note!=='string'||note.trim().length<10||note.length>1000)throw new Error('Compte rendu de vérification en jeu et du panel requis.');
  const state=(await (deps.status||panel.status)(db,server)).status;if(!running(state)&&!stopped(state))throw new Error('Attends un état stable du serveur.');
- await (deps.write||write)(db,server,b,EMPTY,deps);
+ if(b.ceOrder){if(!stopped(state))throw Error('Stop server before CE recovery');await ce.restore(db,server,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});}else await (deps.write||write)(db,server,b,EMPTY,deps);
  b.status='reviewed';b.reviewedBy=actorId;b.reviewNote=note.trim();b.reviewedAt=new Date().toISOString();
  for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified'});
  await saveDb(db);return 'Fichier de livraison vidé et reprise débloquée. Confirme ou annule séparément chaque commande après vérification en jeu.';
