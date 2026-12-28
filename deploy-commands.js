@@ -162,13 +162,16 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName('alarme')
+    .setDefaultMemberPermissions(8)
     .setDescription('Alarmes de base')
     .addSubcommand(s => s.setName('creer').setDescription('Créer une alarme')
       .addStringOption(o => o.setName('serveur').setDescription('Serveur').setRequired(true))
       .addStringOption(o => o.setName('nom').setDescription('Nom base').setRequired(true))
       .addNumberOption(o => o.setName('x').setDescription('X').setRequired(true))
       .addNumberOption(o => o.setName('z').setDescription('Z').setRequired(true))
-      .addIntegerOption(o => o.setName('rayon').setDescription('Rayon').setRequired(true))),
+      .addIntegerOption(o => o.setName('rayon').setDescription('Rayon en mètres').setMinValue(10).setMaxValue(1000).setRequired(true))
+      .addUserOption(o=>o.setName('membre').setDescription('Destinataire des alertes privées').setRequired(true))
+      .addStringOption(o=>o.setName('autorises').setDescription('Pseudos autorisés séparés par des virgules'))),
 
   new SlashCommandBuilder()
     .setName('bank')
