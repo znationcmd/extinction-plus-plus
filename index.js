@@ -156,6 +156,7 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  require('./shared/rss-tickets').publish(client,loadDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
   for(const name of ['shop','bank','economy']){const command=require('./deploy-commands').commands.find(c=>c.name===name);if(command){client.application.commands.create(command.toJSON()).then(()=>console.log('Commande /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement /'+name+' indisponible:',e.code||e.name));const gid=String(process.env.GUILD_ID||'');if(/^\d{17,20}$/.test(gid))client.guilds.fetch(gid).then(g=>g.commands.create(command.toJSON())).then(()=>console.log('Commande locale /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement local /'+name+' indisponible:',e.code||e.name));}}
@@ -178,6 +179,7 @@ client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',r
 
 client.on('interactionCreate', async interaction => {
   try {
+    if(await require('./shared/rss-tickets').handle(interaction,{loadDb,saveDb,client}))return;
     const shopControl=interaction.customId||'';
     if(shopControl.startsWith('cmdshop:qty:'))return await require('./shared/cmd-shop-ui').openQuantity(interaction);
     if(shopControl==='panel_shop'&&interaction.isButton()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
