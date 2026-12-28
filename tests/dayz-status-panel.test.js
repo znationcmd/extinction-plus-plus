@@ -8,6 +8,7 @@ Module._load=function(name,parent,...args){
  if(parent?.filename.endsWith('dayz-status-panel.js')){
   if(name==='discord.js')return {ActionRowBuilder:D,ButtonBuilder:D,StringSelectMenuBuilder:D,EmbedBuilder:D,ButtonStyle:{},PermissionFlagsBits:{Administrator:8n}};
   if(name==='./rcon-tools')return {getAllServers:db=>db.items};
+  if(name==='./cmd-dayz-positions.cjs')return {target:s=>s.nitradoId==='1'?{key:'nasdara'}:null};
   if(name.endsWith('panel-api.cjs'))return {configured:s=>Boolean(s.nitradoId)};
   if(name.endsWith('bot-jobs.cjs'))return {ready:async()=>({connect:async()=>({query:async(sql,params)=>{statements.push([sql,params]);return {rows:[]}},release(){}})})};
  }
@@ -41,11 +42,11 @@ test('validated endpoint and private address blocked',()=>{
 test('admin confirmation is required before writing restart job',async()=>{
  let res;
  const deps={loadDb:async()=>db};
- const base={guildId:'123',channelId:status.CHANNEL,guild,user:{id:'owner'},member:{permissions:{has:()=>false}},reply:async p=>{res=p},deferReply:async()=>{},editReply:async p=>{res=p},deferUpdate:async()=>{},isStringSelectMenu:()=>true,isButton:()=>false,values:['one']};
- await status.handle({...base,user:{id:'visitor'},customId:'cmd-dayz-status:select'},deps);
+ const base={guildId:'123',channelId:status.CHANNEL,guild,user:{id:'owner'},member:{permissions:{has:()=>false}},reply:async p=>{res=p},deferReply:async()=>{},editReply:async p=>{res=p},deferUpdate:async()=>{},isStringSelectMenu:()=>false,isButton:()=>true,values:['one']};
+ await status.handle({...base,user:{id:'visitor'},customId:'cmd-dayz-status:restart:one'},deps);
  assert.match(res.content,/réservé/);
  assert.equal(statements.length,0);
- await status.handle({...base,customId:'cmd-dayz-status:select'},deps);
+ await status.handle({...base,customId:'cmd-dayz-status:restart:one'},deps);
  assert.equal(statements.length,0);
  let confirm=res.components[0].components[0].data.id;
  await status.handle({...base,customId:confirm,isButton:()=>true,isStringSelectMenu:()=>false},deps);
@@ -53,4 +54,14 @@ test('admin confirmation is required before writing restart job',async()=>{
  assert.match(res.content,/mise en file/);
  await status.handle({...base,customId:confirm,isButton:()=>true,isStringSelectMenu:()=>false},deps);
  assert.equal(statements.filter(x=>x[0].includes('INSERT INTO')).length,1);
+});
+
+test('removes only unverified aliases of a verified map but not different platforms',()=>{
+ const rows=[{s:{map:'Sakhal',game:'dayz_ps'},source:'panel'},{s:{map:'sakhal',game:'dayz_ps'},source:'unavailable'},{s:{map:'Sakhal',game:'dayz_pc'},source:'unavailable'}];
+ assert.equal(status.visibleRows(rows).length,2);
+});
+
+test('V2 panel uses individual restart buttons, no select or refresh',()=>{
+ const s={id:'one',nitradoId:'1',map:'Nasdara',game:'dayz_ps'};const p=status.payload([{s,status:'online',players:0,slots:10,ping:50,canRestart:true}]);
+ assert.equal(p.flags,32768);const c=p.components[0].components;assert.equal(c.filter(x=>x.type===1).length,1);assert.equal(c.find(x=>x.type===1).components[0].custom_id,'cmd-dayz-status:restart:one');assert.match(JSON.stringify(p),/NASDARA — PLAYSTATION/);assert.doesNotMatch(JSON.stringify(p),/Actualiser|Liste des mods/);
 });
