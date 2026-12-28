@@ -26,10 +26,23 @@ async function poll({server,loadDb,saveDb,connect=files.connect,download=files.d
  }finally{ftp.close();}
 }
 async function failure({server,loadDb,saveDb}){const db=await loadDb(),own=locate(db,server);if(!own||!own.liveEnabled)return;const previous=own.liveState||{},failures=(previous.failures||0)+1;const next={...previous,failures,status:'error',checkedAt:new Date().toISOString(),error:'Lecture indisponible. Vérifie FTP, chemin ADM et permissions des salons. Les événements reprennent à la dernière lecture sauvegardée.'};if(failures===3&&own.feedChannelId)(db.liveAlerts||=[]).push({id:crypto.randomUUID(),guildId:server.guildId,serverId:server.id,channelId:own.feedChannelId,content:`⚠️ Lecture des logs indisponible : ${own.name}. Vérifie la configuration dans Serveurs.`,createdAt:next.checkedAt});state(db,server,next);await saveDb(db);}
+async function deliveryNotices({client,loadDb,saveDb}){
+ const gid=String(process.env.GUILD_ID||'');if(!gid)return;
+ const db=await loadDb();const labels={restart_queued:'En attente de livraison',restart_spawn_unverified:'Cycle exécuté — présence des articles à vérifier',restart_uncertain:'Livraison à vérifier par le staff',delivered:'Livraison confirmée',cancelled:'Commande annulée'};
+ let changed=false;db.liveAlerts||=[];
+ for(const d of db.deliveries||[]){if(d.guildId!==gid||!labels[d.status]||!/^\d{15,22}$/.test(d.userId||''))continue;
+ const s=locate(db,{guildId:gid,id:d.serverId});if(!s||!require('./cmd-dayz-positions.cjs').target(s))continue;
+ if(d.rssNoticeStatus===d.status)continue;
+ const content='📦 '+labels[d.status]+'\nServeur : '+s.name+'\nCommande : '+d.id+'\nArticles : '+(d.items||[]).map(i=>i.quantity+' × '+i.className).join(', ').slice(0,1000)+(d.itemName?' '+d.itemName:'');
+ const key=live.digest(d.id+':'+d.status+':'+(d.reviewedAt||d.restartCompletedAt||''));
+ for(const a of [{recipientUserId:d.userId,content},{channelId:'1397926430842818682',adminOnly:true,content:content+'\nMembre : <@'+d.userId+'>'}]){const id=live.digest(key+':'+(a.recipientUserId?'dm':'staff'));if(!db.liveAlerts.some(x=>x.id===id))db.liveAlerts.push({...a,id,guildId:gid,serverId:d.serverId,createdAt:new Date().toISOString()});}
+ d.rssNoticeStatus=d.status;changed=true;
+ }if(changed)await saveDb(db);
+}
 async function deliver({client,loadDb,saveDb}){
  let db=await loadDb();const ids=(db.liveAlerts||[]).filter(a=>!a.sentAt&&(!a.retryAt||Date.parse(a.retryAt)<=Date.now())).slice(0,30).map(a=>a.id);
  for(const id of ids){db=await loadDb();const alert=db.liveAlerts?.find(a=>a.id===id&&!a.sentAt);if(!alert)continue;
- try{if(alert.recipientUserId){const guild=await client.guilds.fetch(alert.guildId);const member=await guild.members.fetch(alert.recipientUserId);await member.send({content:alert.content.slice(0,1900),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;await saveDb(db);continue;}const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');if(alert.privateStaff){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=require('../dashboard/lib/faction-fiche.cjs').staffRoles(db.guilds?.[g.id],g.id);const permitted=new Set([g.id,client.user.id,...roles]);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&!permitted.has(o.id)))throw Error('Salon privé non vérifié.');}await channel.send({...(alert.embed?{embeds:[alert.embed]}:{content:alert.content.slice(0,1900)}),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;}
+ try{if(alert.recipientUserId){const guild=await client.guilds.fetch(alert.guildId);const member=await guild.members.fetch(alert.recipientUserId);await member.send({content:alert.content.slice(0,1900),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;await saveDb(db);continue;}const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');if(alert.adminOnly){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=await g.roles.fetch();if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&o.id!==client.user.id&&!(roles.get(o.id)?.permissions.has(P.Administrator))))throw Error('Salon administrateur non vérifié.');}if(alert.privateStaff){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=require('../dashboard/lib/faction-fiche.cjs').staffRoles(db.guilds?.[g.id],g.id);const permitted=new Set([g.id,client.user.id,...roles]);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&!permitted.has(o.id)))throw Error('Salon privé non vérifié.');}await channel.send({...(alert.embed?{embeds:[alert.embed]}:{content:alert.content.slice(0,1900)}),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;}
  catch(e){alert.attempts=(alert.attempts||0)+1;alert.error='Envoi Discord indisponible. Vérifie le salon et les permissions du bot.';alert.retryAt=new Date(Date.now()+Math.min(300000,15000*2**Math.min(alert.attempts,5))).toISOString();}
  await saveDb(db);
  }
@@ -42,6 +55,7 @@ function start({client,loadDb,saveDb}){let busy=false;
  if(server.monitorEnabled)await require('./server-monitor').poll(options).catch(()=>{});}
  await require('./restart-shop-worker').tick({loadDb,saveDb});
  await require('./operations-worker').tick({loadDb,saveDb});
+ await deliveryNotices({client,loadDb,saveDb});
  await deliver({client,loadDb,saveDb});
  }catch(e){console.error('Événements automatiques : service indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});lock.release();}busy=false;}}
  tick();const timer=setInterval(tick,30000);timer.unref();return timer;
