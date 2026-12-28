@@ -508,18 +508,23 @@ ${answer}`);
     }
 
     if (interaction.commandName === 'alarme') {
-      if (!isAdmin(interaction)) return interaction.reply({ ephemeral:true, content:'❌ Admin uniquement.' });
+      if (interaction.guildId!==process.env.GUILD_ID||interaction.channel?.parentId!=='1394335123398332559'||!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ ephemeral:true, content:'❌ Admin uniquement.' });
       const db = await loadDb();
       db.alarms = db.alarms || [];
+      const member=interaction.options.getUser('membre');
+      if(!member||member.bot)return interaction.reply({ephemeral:true,content:'Sélectionne un membre humain.'});
+      const target=require('./rss-dayz').targetServers(db,interaction.guildId).find(s=>s.id===interaction.options.getString('serveur')||require('./cmd-dayz-positions.cjs').target(s).key===interaction.options.getString('serveur').toLowerCase());
+      if(!target)return interaction.reply({ephemeral:true,content:'Serveur Sakhal ou Nasdara requis.'});
       const alarm = {
+        recipientUserId:member.id,
         id: `${Date.now()}`,
         guildId: interaction.guildId,
-        serverId: interaction.options.getString('serveur'),
+        serverId: target.id,
         name: interaction.options.getString('nom'),
         x: interaction.options.getNumber('x'),
         z: interaction.options.getNumber('z'),
         radius: interaction.options.getInteger('rayon'),
-        allowed: [],
+        allowed: [...(db.playerLinks||[]).filter(l=>l.guildId===interaction.guildId&&l.serverId===target.id&&l.userId===member.id&&l.verified).map(l=>l.uid),...(interaction.options.getString('autorises')||'').split(',').map(x=>x.trim()).filter(Boolean)],
         enabled: true,
         createdAt: new Date().toISOString()
       };
