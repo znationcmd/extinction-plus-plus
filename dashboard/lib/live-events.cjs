@@ -53,7 +53,7 @@ function apply(db,server,entries,now=new Date().toISOString()){
  alarm.liveOccupants||={};const allowed=(alarm.allowed||[]).some(v=>v===actor.uid||v.toLowerCase()===actor.name.toLowerCase());const inside=Math.hypot(actor.x-alarm.x,actor.z-alarm.z)<=alarm.radius&&!allowed;
  if(inside&&!alarm.liveOccupants[actor.uid]){
  if(alarm.autoBan===true&&server.banPath)(db.gameActions||=[]).push({id:digest(`${id}:${alarm.id}:${actor.uid}:ban`),guildId:gid,serverId:server.id,kind:'ban',playerUid:actor.uid,playerName:actor.name,status:'queued',reason:`Zone ${alarm.name}`,createdAt:now});
- db.liveAlerts.push({id:digest(`${id}:${alarm.id}:${actor.uid}`),guildId:gid,serverId:server.id,channelId:server.alarmChannelId||server.feedChannelId,content:`🚨 ${alarm.name} — ${actor.name} détecté à X ${actor.x}, Z ${actor.z} sur ${server.name}.`,createdAt:now});alarm.lastTriggeredAt=now;}
+ db.liveAlerts.push({id:digest(`${id}:${alarm.id}:${actor.uid}`),guildId:gid,serverId:server.id,...(alarm.recipientUserId?{recipientUserId:alarm.recipientUserId}:{channelId:server.alarmChannelId||server.feedChannelId}),content:`🚨 ${alarm.name} — ${actor.name} détecté à X ${actor.x}, Z ${actor.z} sur ${server.name}.`,createdAt:now});alarm.lastTriggeredAt=now;}
  if(inside)alarm.liveOccupants[actor.uid]=now;else delete alarm.liveOccupants[actor.uid];
  }
  }
