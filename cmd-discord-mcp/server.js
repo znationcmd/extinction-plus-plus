@@ -4523,7 +4523,7 @@ async function mirrorJobUpdate(id,patch){
   const fields=[],args=[];let n=1;
   for(const [k,v] of Object.entries(patch)){
     if(!["status","progress","summary","error","completed_at"].includes(k))continue;
-    fields.push(k+"=$"+(n++)+(["progress","summary"].includes(k)?"::jsonb":""));
+    fields.push(k+"="+(k==="progress"?"COALESCE(progress,'{}'::jsonb)||":"")+"$"+(n++)+(["progress","summary"].includes(k)?"::jsonb":""));
     args.push(["progress","summary"].includes(k)?JSON.stringify(v):v);
   }
   if(!fields.length)return;
@@ -4533,7 +4533,9 @@ async function mirrorJobUpdate(id,patch){
 async function runMirrorJob(jobId,auth){
   if(mirrorRunning.has(jobId))return;mirrorRunning.add(jobId);
   const summary={guilds:0,fullGuilds:0,shellGuilds:0,channels:0,messages:0,bots:0,integrations:0,webhooks:0,errors:[]};
-  const cleanChannels={};
+  const savedJob=await pool.query("SELECT progress FROM cmd_discord_mirror_jobs WHERE id=$1",[jobId]);
+  const cleanChannels={...(savedJob.rows[0]?.progress?.cleanChannels||{})};
+  const resumePages={...(savedJob.rows[0]?.progress?.resumePages||{})};
   try{
     await mirrorJobUpdate(jobId,{status:"running",progress:{stage:"profile",label:"Synchronisation du profil lié"}});
     await mirrorIdentityProfile(auth);
@@ -4576,6 +4578,9 @@ async function runMirrorJob(jobId,auth){
           const prior=checkpoint.rows[0]?.progress?.cleanChannels?.[String(ch.id)];
           const cutoff=typeof prior==="string"&&/^\d{15,22}$/.test(prior)?BigInt(prior):null;
           let newest=null,finished=false;
+          if(cleanChannels[String(ch.id)])continue;
+          const resume=resumePages[String(ch.id)];
+          if(resume&&/^\d{15,22}$/.test(String(resume.before))){before=String(resume.before);lastBefore=before;newest=resume.newest||null;contentWarning=Boolean(resume.contentWarning);}
           while(true){
             const params={guildId:gid,channelId:String(ch.id),before,limit:100};
             const readable=m=>Boolean(String(m.content||"").trim()||[m.attachments,m.embeds,m.stickers,m.components].some(a=>a?.length)||m.poll);
@@ -4602,9 +4607,13 @@ async function runMirrorJob(jobId,auth){
             pages++;
             await mirrorJobUpdate(jobId,{progress:{stage:"messages",guildIndex:gi+1,guildCount:guilds.length,guildId:gid,guildName:g.name,channelIndex:ci+1,channelCount:channels.length,channelName:ch.name||ch.id,messages:summary.messages,label:"Archivage des messages"}});
             const next=String(d.nextBefore||"");if(!d.hasMore){finished=true;break}if(!next||next===lastBefore)break;lastBefore=next;before=next;
+            resumePages[String(ch.id)]={before,newest,contentWarning};
+            await pool.query("UPDATE cmd_discord_mirror_jobs SET progress=progress||$2::jsonb WHERE id=$1",[jobId,JSON.stringify({cleanChannels,resumePages})]);
             await new Promise(r=>setTimeout(r,80));
           }
           if(finished&&!contentWarning&&(newest||prior))cleanChannels[String(ch.id)]=newest||prior;
+          delete resumePages[String(ch.id)];
+          await pool.query("UPDATE cmd_discord_mirror_jobs SET progress=progress||$2::jsonb WHERE id=$1",[jobId,JSON.stringify({cleanChannels,resumePages})]);
         }
       }catch(e){
         summary.errors.push({guildId:gid,guildName:g.name,error:e.message});
