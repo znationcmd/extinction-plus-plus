@@ -26,7 +26,7 @@ function isHttpUrl(value) {
   return typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://'));
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages] });
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
 const appStore = require('./dashboard/lib/app-store.cjs');
@@ -157,6 +157,7 @@ async function publishXboxPcShop(){
 }
 client.once('clientReady', () => {
   require('./shared/dayz-status-panel').start({client,loadDb});
+  require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
@@ -178,9 +179,11 @@ client.once('clientReady', () => {
 client.on('shardDisconnect',()=>{if(process.send)process.send({type:'discordReady',ready:false});});
 client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',ready:true});});
 
+client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
   try {
     if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
+    if(await require('./shared/rss-tickets').aiHandle(interaction,{loadDb,saveDb,client}))return;
     if(await require('./shared/rss-tickets').handle(interaction,{loadDb,saveDb,client}))return;
     const shopControl=interaction.customId||'';
     if(shopControl.startsWith('cmdshop:qty:'))return await require('./shared/cmd-shop-ui').openQuantity(interaction);
@@ -744,5 +747,5 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
   }
 });
 
-client.login(config.DISCORD_TOKEN);
+async function startDiscord(){try{const a=await client.rest.setToken(config.DISCORD_TOKEN).get('/oauth2/applications/@me');const enabled=Boolean(Number(a.flags||0)&((1<<18)|(1<<19)));if(enabled)client.options.intents.add(GatewayIntentBits.MessageContent);console.log('RSS NEURIA message_content='+enabled+(enabled?'':' (bouton ou mention disponibles)'));}catch(e){console.warn('RSS NEURIA intent check unavailable',e.code||e.name);}await client.login(config.DISCORD_TOKEN);}startDiscord().catch(e=>{console.error('Discord login failed',e.code||e.name);process.exit(1);});
 
