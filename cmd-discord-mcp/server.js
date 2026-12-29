@@ -4495,8 +4495,40 @@ async function mirrorStoreGuild(auth,guildId,bot,snapshot){
     ON CONFLICT(user_id,guild_id) DO UPDATE SET bot=EXCLUDED.bot,snapshot=EXCLUDED.snapshot,synced_at=NOW()`,
     [String(auth.user.id),String(guildId),bot||null,JSON.stringify(snapshot||{})]);
 }
+// Bounded, deduplicated Discord media cache. Never fetch arbitrary embed URLs.
+async function mirrorCacheAttachment(a){
+  const u=new URL(String(a.url||""));
+  if(u.protocol!=="https:"||!["cdn.discordapp.com","media.discordapp.net"].includes(u.hostname)||!u.pathname.startsWith("/attachments/")||u.username||u.password||u.port)return;
+  const key=u.pathname;
+  const old=await pool.query("SELECT mime,bytes FROM cmd_discord_media_cache WHERE media_key=$1",[key]);
+  if(old.rows[0])return "data:"+old.rows[0].mime+";base64,"+old.rows[0].bytes.toString("base64");
+  const max=2*1024*1024;
+  if(Number(a.size)>max)return;
+  const response=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(!response.ok||Number(response.headers.get("content-length"))>max)return;
+  const mime=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+  if(!["image/png","image/jpeg","image/webp","image/gif","audio/webm","audio/mpeg","audio/mp4","video/mp4","video/webm","video/quicktime","application/pdf","text/plain"].includes(mime))return;
+  const reader=response.body.getReader(),chunks=[];let size=0;
+  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)return;chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+  const bytes=Buffer.concat(chunks);
+  const client=await pool.connect();
+  try{await client.query("BEGIN");await client.query("SELECT pg_advisory_xact_lock(71503921)");
+    const used=await client.query("SELECT COALESCE(SUM(octet_length(bytes)),0) AS total FROM cmd_discord_media_cache");
+    if(Number(used.rows[0].total)+size>100*1024*1024){await client.query("ROLLBACK");return;}
+    await client.query("INSERT INTO cmd_discord_media_cache(media_key,mime,bytes) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[key,mime,bytes]);await client.query("COMMIT");
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
+  return "data:"+mime+";base64,"+bytes.toString("base64");
+}
+let mirrorMediaBusy=false;
+async function mirrorCachePage(messages){
+  if(mirrorMediaBusy)return;mirrorMediaBusy=true;
+  try{await pool.query("CREATE TABLE IF NOT EXISTS cmd_discord_media_cache(media_key text PRIMARY KEY,mime text NOT NULL,bytes bytea NOT NULL)");
+    for(const m of messages)for(const a of (m.attachments||[]))try{await mirrorCacheAttachment(a)}catch{}
+  }finally{mirrorMediaBusy=false;}
+}
 async function mirrorStoreMessagePage(auth,guildId,channelId,messages){
   if(!messages?.length)return 0;
+  void mirrorCachePage(messages).catch(e=>console.warn('Mirror media cache:',e.message));
   const vals=[],args=[];let n=1;
   for(const m of messages){
     vals.push(`($${n++},$${n++},$${n++},$${n++},$${n++},$${n++}::jsonb,NOW())`);
