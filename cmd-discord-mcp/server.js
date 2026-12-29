@@ -579,6 +579,16 @@ function dashboardPage(auth,initialNativeGuilds=[]){
     for(const a of m.attachments||[]){const u=String(a.url||a.dataUrl||''),safe=/^https:\/\//i.test(u)||/^data:(image\/(png|jpeg|webp|gif)|audio\/(webm|mpeg|mp4)|video\/(mp4|webm|quicktime)|application\/pdf|text\/plain);base64,/i.test(u);if(!safe)continue;const image=String(a.contentType||'').startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(String(a.filename||'')),audio=String(a.contentType||'').startsWith('audio/'),video=String(a.contentType||'').startsWith('video/');out+=image?'<a class="msg-image-link" href="'+esc(u)+'" target="_blank" rel="noopener"><img class="msg-image" src="'+esc(u)+'" alt="'+esc(a.filename||'image')+'"></a>':video?'<div class="msg-file"><video controls playsinline preload="metadata" style="max-width:100%;max-height:340px;border-radius:12px" src="'+esc(u)+'"></video><div>'+esc(a.filename||'Vidéo')+'</div></div>':audio?'<div class="msg-file">🎙️ '+esc(a.filename||'Vocal')+'<br><audio controls src="'+esc(u)+'"></audio></div>':'<a class="msg-file" href="'+esc(u)+'" download="'+esc(a.filename||'fichier')+'">📎 '+esc(a.filename||'Fichier')+' · '+Math.max(1,Math.round(Number(a.size||0)/1024))+' Ko</a>'}
     if(m.metadata?.poll){const p=m.metadata.poll;out+='<div class="poll-card"><b>📊 '+esc(p.question||'Sondage')+'</b>'+(p.options||[]).map((x,i)=>'<span class="poll-option">'+(i+1)+'. '+esc(x)+'</span>').join('')+'</div>'}
     for(const em of m.embeds||[]){out+='<div class="msg-embed">'+(em.author?.name?'<small>'+esc(em.author.name)+'</small>':'')+(em.title?'<b>'+esc(em.title)+'</b>':'')+(em.description?'<div>'+esc(em.description).replace(/\n/g,'<br>')+'</div>':'')+(em.fields||[]).map(f=>'<div class="embed-field"><strong>'+esc(f.name)+'</strong><span>'+esc(f.value).replace(/\n/g,'<br>')+'</span></div>').join('')+(em.image?.url&&/^https:\/\//i.test(em.image.url)?'<img class="msg-image" src="'+esc(em.image.url)+'" alt="">':'')+'</div>'}
+    for(const row of (m.components||m.metadata?.compat?.components||[])){
+      const controls=(row.components||[]).map(b=>{
+        const label=esc(b.label||b.placeholder||'Interaction Discord');
+        if(Number(b.type)===2&&Number(b.style)===5&&/^https:\/\//i.test(String(b.url||''))&&!b.disabled)return '<a class="btn" href="'+esc(b.url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
+        if(Number(b.type)===2)return '<button class="btn" disabled title="Interaction Discord non connectée">'+label+'</button>';
+        if([3,5,6,7,8].includes(Number(b.type)))return '<select class="btn" disabled aria-label="'+label+'"><option>'+label+'</option>'+(b.options||[]).map(o=>'<option>'+esc(o.label||o.value||'')+'</option>').join('')+'</select>';
+        return '';
+      }).join('');
+      if(controls)out+='<div class="msg-components" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+controls+'</div>';
+    }
     if((m.stickers||[]).length)out+='<div class="msg-stickers">'+m.stickers.map(st=>'🏷️ '+esc(st.name||'Sticker')).join(' · ')+'</div>';
     if((m.reactions||[]).length)out+='<div class="msg-reactions">'+m.reactions.map(r=>'<span>'+esc(r.emoji?.name||'⭐')+' '+Number(r.count||0)+'</span>').join('')+'</div>';
     if(!out){
