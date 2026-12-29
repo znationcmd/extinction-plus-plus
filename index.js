@@ -156,6 +156,22 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  let cmdDayzVoteBusy=false;
+  async function cmdDayzVotePanel(){
+    if(cmdDayzVoteBusy)return;cmdDayzVoteBusy=true;
+    try{
+      const ch=await client.channels.fetch('1395147376393453630');
+      const title='🧟CMD EXTINCTION — VOTE POUR LE SERVEUR';
+      const url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/0d72a228-7ad2-4fe9-9bb1-249076c5fcd9';
+      const recent=await ch.messages.fetch({limit:100});
+      const existing=recent.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.title===title)&&m.components.some(row=>row.components.some(c=>c.url===url)));
+      if(existing&&Date.now()-existing.createdTimestamp<7200000)return;
+      const posted=await ch.send({embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}});
+      if(existing)await existing.delete().catch(()=>{});
+      console.log('CMD DayZ vote panel posted '+posted.id);
+    }catch(e){console.warn('CMD DayZ vote panel failed',e.code||e.message)}finally{cmdDayzVoteBusy=false}
+  }
+  cmdDayzVotePanel();setInterval(cmdDayzVotePanel,60000).unref();
   require('./shared/dayz-status-panel').start({client,loadDb});
   require('./shared/dayz-entertainment').start({client,loadDb});
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
