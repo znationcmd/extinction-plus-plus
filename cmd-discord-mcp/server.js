@@ -3503,8 +3503,11 @@ async function restoreNativeMirrorSnapshot(auth,sourceGuildId,snapshot){
   if(!nativeId)throw new Error("Serveur CMD introuvable.");
   await pool.query("INSERT INTO cmd_native_members(guild_id,user_id,membership_role,profile_display_name) VALUES($1,$2,'owner',$3) ON CONFLICT(guild_id,user_id) DO NOTHING",
     [nativeId,uid,safeText(auth.user.displayName||auth.user.name||"CMD",80)]);
-  const st=snapshot?.structure||{},channels=Array.isArray(st.channels)?st.channels:[],
-    roles=Array.isArray(st.roles)?st.roles:[],warnings=[];
+  const st=snapshot?.structure||{},channelIndex=new Map();
+  for(const ch of [...(Array.isArray(st.channels)?st.channels:[]),...(Array.isArray(snapshot?.extras?.threads)?snapshot.extras.threads:[])]){
+    if(ch?.id&&!channelIndex.has(String(ch.id)))channelIndex.set(String(ch.id),ch);
+  }
+  const channels=[...channelIndex.values()],roles=Array.isArray(st.roles)?st.roles:[],warnings=[];
   let channelCount=0,roleCount=0;
   for(const ch of channels){
     const cid=String(ch?.id||"");if(!/^\d{15,22}$/.test(cid))continue;
