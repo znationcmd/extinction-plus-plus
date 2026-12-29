@@ -394,16 +394,24 @@ function dashboardPage(auth,initialNativeGuilds=[]){
     try{await api('/api/server-layout',{method:'POST',body:JSON.stringify({itemKeys:keys})})}catch(e){toast(e.message,false)}
   }
   function setupRailReorder(){
-    const rail=qs('#railGuilds');let drag=null,timer=null,startY=0,startX=0,moved=false;
-    rail.oncontextmenu=e=>{if(e.target.closest('[data-layout-key]'))e.preventDefault()};
-    rail.addEventListener('click',e=>{if(Date.now()<(window.__suppressRailClick||0)){e.preventDefault();e.stopPropagation()}},true);
+    const rail=qs('#railGuilds');if(rail.__reorderCleanup)rail.__reorderCleanup();
+    let drag=null,timer=null,startY=0,startX=0,pointer=null,held=null,target=null,insertBefore=true;
     const cancel=()=>{clearTimeout(timer);timer=null};
-    [...rail.children].filter(x=>x.dataset.layoutKey).forEach(el=>{
-      el.onpointerdown=ev=>{if(ev.pointerType==='mouse'&&ev.button!==0)return;cancel();startY=ev.clientY;startX=ev.clientX;moved=false;timer=setTimeout(()=>{drag=el;drag.classList.add('layout-dragging');window.__suppressRailClick=Date.now()+1200;try{el.setPointerCapture(ev.pointerId)}catch{};if(navigator.vibrate)navigator.vibrate(20)},380)};
-      el.onpointermove=ev=>{if(!drag){if(Math.hypot(ev.clientX-startX,ev.clientY-startY)>9)cancel();return}ev.preventDefault();moved=true;const target=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#railGuilds > [data-layout-key]');if(!target||target===drag)return;const r=target.getBoundingClientRect(),before=ev.clientY<r.top+r.height/2;rail.insertBefore(drag,before?target:target.nextSibling)};
-      el.onpointerup=async()=>{cancel();if(drag){drag.classList.remove('layout-dragging');drag=null;window.__suppressRailClick=Date.now()+700;await saveRailLayout();toast('Position des serveurs enregistrée')}};
-      el.onpointercancel=()=>{cancel();if(drag){drag.classList.remove('layout-dragging');drag=null}};
-    });
+    const finish=(commit)=>{cancel();const item=drag,dest=target,before=insertBefore,id=pointer,source=held;drag=null;target=null;pointer=null;held=null;
+      rail.querySelectorAll('.layout-dragging').forEach(x=>x.classList.remove('layout-dragging'));
+      if(source&&id!==null)try{if(source.hasPointerCapture(id))source.releasePointerCapture(id)}catch{}
+      if(item){window.__suppressRailClick=Date.now()+700;if(commit&&dest&&dest!==item&&dest.parentNode===rail){rail.insertBefore(item,before?dest:dest.nextSibling);void saveRailLayout();}}
+    };
+    const down=e=>{if(pointer!==null||e.pointerType==='mouse'&&e.button!==0)return;const el=e.target.closest('[data-layout-key]');if(!el||el.parentNode!==rail)return;pointer=e.pointerId;held=el;startY=e.clientY;startX=e.clientX;timer=setTimeout(()=>{drag=el;el.classList.add('layout-dragging');window.__suppressRailClick=Date.now()+1200;try{el.setPointerCapture(e.pointerId)}catch{}},380)};
+    const move=e=>{if(e.pointerId!==pointer)return;if(!drag){if(Math.hypot(e.clientX-startX,e.clientY-startY)>9)finish(false);return}e.preventDefault();const candidates=[...rail.children].filter(x=>x!==drag&&x.dataset.layoutKey);target=candidates.find(x=>{const r=x.getBoundingClientRect();return e.clientY>=r.top&&e.clientY<=r.bottom})||null;if(target){const r=target.getBoundingClientRect();insertBefore=e.clientY<r.top+r.height/2}};
+    const up=e=>{if(e.pointerId===pointer)finish(true)};
+    const abort=e=>{if(e.pointerId===pointer)finish(false)};
+    const blur=()=>finish(false);
+    rail.oncontextmenu=e=>{if(e.target.closest('[data-layout-key]'))e.preventDefault()};
+    rail.onclick=null;
+    const click=e=>{if(Date.now()<(window.__suppressRailClick||0)){e.preventDefault();e.stopPropagation()}};
+    rail.addEventListener('click',click,true);rail.addEventListener('pointerdown',down);window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',up);window.addEventListener('pointercancel',abort);rail.addEventListener('lostpointercapture',abort);window.addEventListener('blur',blur);
+    rail.__reorderCleanup=()=>{finish(false);rail.removeEventListener('click',click,true);rail.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',abort);rail.removeEventListener('lostpointercapture',abort);window.removeEventListener('blur',blur)};
   }
   function closeFolderManager(){qs('#folderModal').classList.remove('on')}
   async function openFolderManager(folderId=''){
