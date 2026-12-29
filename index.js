@@ -157,6 +157,7 @@ async function publishXboxPcShop(){
 }
 client.once('clientReady', () => {
   require('./shared/dayz-status-panel').start({client,loadDb});
+  require('./shared/dayz-entertainment').start({client,loadDb});
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
@@ -179,9 +180,11 @@ client.once('clientReady', () => {
 client.on('shardDisconnect',()=>{if(process.send)process.send({type:'discordReady',ready:false});});
 client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',ready:true});});
 
+client.on('messageCreate',message=>require('./shared/dayz-entertainment').message(message).catch(e=>console.warn('RSS riddle answer',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
   try {
+    if(await require('./shared/dayz-entertainment').handle(interaction))return;
     if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
     if(await require('./shared/rss-tickets').aiHandle(interaction,{loadDb,saveDb,client}))return;
     if(await require('./shared/rss-tickets').handle(interaction,{loadDb,saveDb,client}))return;
