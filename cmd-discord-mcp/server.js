@@ -4568,7 +4568,21 @@ async function runMirrorJob(jobId,auth){
         for(let ci=0;ci<channels.length;ci++){
           const ch=channels[ci];let before="",lastBefore=null,pages=0,contentWarning=false;
           while(true){
-            const d=await backend(bot,"messages",{guildId:gid,channelId:String(ch.id),before,limit:100}).catch(e=>({error:e.message,messages:[],hasMore:false}));
+            const params={guildId:gid,channelId:String(ch.id),before,limit:100};
+            const readable=m=>Boolean(String(m.content||"").trim()||[m.attachments,m.embeds,m.stickers,m.components].some(a=>a?.length)||m.poll);
+            const missing=m=>Number(m.type||0)===0&&!readable(m);
+            let d=await backend(bot,"messages",params).catch(e=>({error:e.message,messages:[],hasMore:false}));
+            for(const candidate of g.availableBots||[]){
+              if(candidate.id===bot)continue;
+              if(!d.error&&(d.messages||[]).length&&!(d.messages||[]).some(missing))break;
+              try{
+                const alt=await backend(candidate.id,"messages",params);
+                if(alt.error)continue;
+                if(d.error||!(d.messages||[]).length){d=alt;continue}
+                const byId=new Map((alt.messages||[]).map(m=>[String(m.id),m]));
+                d={...d,messages:(d.messages||[]).map(m=>missing(m)&&readable(byId.get(String(m.id))||{})?{...m,...byId.get(String(m.id))}:m)};
+              }catch{}
+            }
             if(d.error){summary.errors.push({guildId:gid,channelId:String(ch.id),error:d.error});break}
             if(!contentWarning&&(d.messages||[]).some(m=>Number(m.type||0)===0&&!String(m.content||"").trim()&&![m.attachments,m.embeds,m.stickers,m.components].some(a=>a?.length)&&!m.poll)){
               contentWarning=true;summary.errors.push({guildId:gid,guildName:g.name,channelId:String(ch.id),error:"Certains messages sont fournis sans contenu par Discord ; vérifier les autorisations du bot."});
