@@ -4533,6 +4533,7 @@ async function mirrorJobUpdate(id,patch){
 async function runMirrorJob(jobId,auth){
   if(mirrorRunning.has(jobId))return;mirrorRunning.add(jobId);
   const summary={guilds:0,fullGuilds:0,shellGuilds:0,channels:0,messages:0,bots:0,integrations:0,webhooks:0,errors:[]};
+  const cleanChannels={};
   try{
     await mirrorJobUpdate(jobId,{status:"running",progress:{stage:"profile",label:"Synchronisation du profil lié"}});
     await mirrorIdentityProfile(auth);
@@ -4570,6 +4571,11 @@ async function runMirrorJob(jobId,auth){
         const channels=[...channelMap.values()];summary.channels+=channels.length;
         for(let ci=0;ci<channels.length;ci++){
           const ch=channels[ci];let before="",lastBefore=null,pages=0,contentWarning=false;
+          // Only skip historical pages after a previous clean, completed scan of this channel.
+          const checkpoint=await pool.query("SELECT progress FROM cmd_discord_mirror_jobs WHERE user_id=$1 AND status='complete' AND id<>$2 AND progress->'cleanChannels' ? $3 ORDER BY completed_at DESC LIMIT 1",[String(auth.user.id),jobId,String(ch.id)]);
+          const prior=checkpoint.rows[0]?.progress?.cleanChannels?.[String(ch.id)];
+          const cutoff=typeof prior==="string"&&/^\d{15,22}$/.test(prior)?BigInt(prior):null;
+          let newest=null,finished=false;
           while(true){
             const params={guildId:gid,channelId:String(ch.id),before,limit:100};
             const readable=m=>Boolean(String(m.content||"").trim()||[m.attachments,m.embeds,m.stickers,m.components].some(a=>a?.length)||m.poll);
@@ -4590,19 +4596,22 @@ async function runMirrorJob(jobId,auth){
             if(!contentWarning&&(d.messages||[]).some(m=>Number(m.type||0)===0&&!String(m.content||"").trim()&&![m.attachments,m.embeds,m.stickers,m.components].some(a=>a?.length)&&!m.poll)){
               contentWarning=true;summary.errors.push({guildId:gid,guildName:g.name,channelId:String(ch.id),error:"Certains messages sont fournis sans contenu par Discord ; vérifier les autorisations du bot."});
             }
+            for(const m of d.messages||[]){if(/^\d{15,22}$/.test(String(m.id))&&(!newest||BigInt(m.id)>BigInt(newest)))newest=String(m.id)}
             summary.messages+=await mirrorStoreMessagePage(auth,gid,String(ch.id),d.messages||[]);
+            if(cutoff&&(d.messages||[]).some(m=>/^\d{15,22}$/.test(String(m.id))&&BigInt(m.id)<=cutoff)){finished=true;break}
             pages++;
             await mirrorJobUpdate(jobId,{progress:{stage:"messages",guildIndex:gi+1,guildCount:guilds.length,guildId:gid,guildName:g.name,channelIndex:ci+1,channelCount:channels.length,channelName:ch.name||ch.id,messages:summary.messages,label:"Archivage des messages"}});
-            const next=String(d.nextBefore||"");if(!d.hasMore||!next||next===lastBefore)break;lastBefore=next;before=next;
+            const next=String(d.nextBefore||"");if(!d.hasMore){finished=true;break}if(!next||next===lastBefore)break;lastBefore=next;before=next;
             await new Promise(r=>setTimeout(r,80));
           }
+          if(finished&&!contentWarning&&(newest||prior))cleanChannels[String(ch.id)]=newest||prior;
         }
       }catch(e){
         summary.errors.push({guildId:gid,guildName:g.name,error:e.message});
         await mirrorStoreGuild(auth,gid,bot,{meta:g,coverage:{full:false,bot,error:e.message}});
       }
     }
-    await mirrorJobUpdate(jobId,{status:"complete",progress:{stage:"complete",label:"Sauvegarde des serveurs liés terminée",messages:summary.messages},summary,completed_at:new Date()});
+    await mirrorJobUpdate(jobId,{status:"complete",progress:{stage:"complete",label:"Sauvegarde des serveurs liés terminée",messages:summary.messages,cleanChannels},summary,completed_at:new Date()});
   }catch(e){
     summary.errors.push({error:e.message});
     await mirrorJobUpdate(jobId,{status:"failed",progress:{stage:"failed",label:"Échec de la sauvegarde"},summary,error:e.message,completed_at:new Date()}).catch(()=>{});
