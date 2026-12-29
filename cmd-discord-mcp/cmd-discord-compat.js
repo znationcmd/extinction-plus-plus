@@ -21,7 +21,7 @@ const decorateMessage=m=>({id:String(m.id),channel_id:String(m.channel_id),guild
   content:String(m.body||""),timestamp:new Date(m.created_at||Date.now()).toISOString(),
   edited_timestamp:m.edited_at?new Date(m.edited_at).toISOString():null,
   author:{id:String(m.sender_user_id||""),username:m.metadata?.bot?.name||"CMD Sphere",bot:String(m.sender_user_id||"").startsWith("cmd-bot:")},
-  mentions:[],mention_roles:[],attachments:[],embeds:[],type:0});
+  mentions:[],mention_roles:[],attachments:[],embeds:m.metadata?.compat?.embeds||[],components:m.metadata?.compat?.components||[],type:0});
 const code=(error,status)=>Object.assign(new Error(error),{status});
 function respond(send,res,status,data){send(res,status,data);return true}
 
@@ -81,12 +81,17 @@ export async function discordCompatRoute(req,res,url,{pool,app,sendJson,readBody
     }
     if(messages&&req.method==="POST"){
       const b=await readBody(req);
-      if(!b||typeof b!=="object"||typeof b.content!=="string"||!b.content.trim()||b.content.length>2000)throw code("Message texte requis (maximum 2 000 caractères).",400);
+      if(!b||typeof b!=="object"||Array.isArray(b))throw code("Message invalide.",400);
+      const content=typeof b.content==="string"?b.content.trim():"";
+      const embeds=Array.isArray(b.embeds)?b.embeds.slice(0,10):[];
+      const components=Array.isArray(b.components)?b.components.slice(0,5).map(row=>({type:1,components:(Array.isArray(row?.components)?row.components:[]).filter(c=>c?.type===2&&c.style===5&&typeof c.url==="string"&&/^https:\/\//i.test(c.url)).slice(0,5).map(c=>({type:2,style:5,label:String(c.label||"Ouvrir").slice(0,80),url:c.url.slice(0,2048)}))})).filter(row=>row.components.length):[];
+      if(content.length>2000||(!content&&!embeds.length&&!components.length)||JSON.stringify(embeds).length>60000)throw code("Message vide ou trop volumineux.",400);
+      const metadata={bot:{id:app.id,name:app.name},compat:{version:"v1",mentionsDisabled:true,embeds,components}};
       // Deliberately ignore embeds, mentions, attachments and privileged actions.
-      const id=crypto.randomUUID(),timestamp=new Date().toISOString(),content=b.content.trim();
+      const id=crypto.randomUUID(),timestamp=new Date().toISOString();
       await pool.query("INSERT INTO cmd_native_channel_messages(id,guild_id,channel_id,sender_user_id,body,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
-        [id,channel.guild_id,channelId,"cmd-bot:"+app.id,content,JSON.stringify({bot:{id:app.id,name:app.name},compat:{version:"v1",mentionsDisabled:true}})]);
-      return send(201,decorateMessage({id,channel_id:channelId,guild_id:channel.guild_id,body:content,sender_user_id:"cmd-bot:"+app.id,created_at:timestamp,metadata:{bot:{name:app.name}}}));
+        [id,channel.guild_id,channelId,"cmd-bot:"+app.id,content,JSON.stringify(metadata)]);
+      return send(201,decorateMessage({id,channel_id:channelId,guild_id:channel.guild_id,body:content,sender_user_id:"cmd-bot:"+app.id,created_at:timestamp,metadata}));
     }
   }
   return send(404,{error:"Route Discord non prise en charge par CMD Sphere."});
