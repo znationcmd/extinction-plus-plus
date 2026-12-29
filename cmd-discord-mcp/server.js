@@ -3521,10 +3521,10 @@ async function restoreNativeMirrorSnapshot(auth,sourceGuildId,snapshot){
   let channelCount=0,roleCount=0;
   for(const ch of channels){
     const cid=String(ch?.id||"");if(!/^\d{15,22}$/.test(cid))continue;
-    const rawType=String(ch.type||"text").toLowerCase(),type=rawType==="thread"?"text":rawType;
+    const rawType=String(ch.type||"text").toLowerCase(),type=({"15":"forum","16":"forum","0":"text","4":"category","2":"voice","5":"announcement","10":"text","11":"text","12":"text","guildforum":"forum","guild_forum":"forum","guildmedia":"forum","guild_media":"forum","public_thread":"text","private_thread":"text","announcement_thread":"text","publicthread":"text","privatethread":"text","announcementthread":"text","thread":"text"})[rawType]||rawType;
     if(!["text","category","voice","announcement","forum"].includes(type))continue;
     try{
-      await pool.query("INSERT INTO cmd_native_channels(id,guild_id,source_channel_id,source_parent_id,name,type,topic,position,permission_overwrites) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(guild_id,source_channel_id) DO UPDATE SET source_parent_id=EXCLUDED.source_parent_id,position=EXCLUDED.position",
+      await pool.query("INSERT INTO cmd_native_channels(id,guild_id,source_channel_id,source_parent_id,name,type,topic,position,permission_overwrites) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(guild_id,source_channel_id) DO UPDATE SET source_parent_id=EXCLUDED.source_parent_id,position=EXCLUDED.position,type=EXCLUDED.type",
         [crypto.randomUUID(),nativeId,cid,String(ch.parentId||ch.parent_id||"")||null,safeText(ch.name||"salon",100),type,
           ch.topic?safeText(ch.topic,1024):null,Number(ch.position||0),JSON.stringify(ch.permissionOverwrites||ch.permission_overwrites||[])]);
       channelCount++;
@@ -4620,7 +4620,7 @@ async function runMirrorJob(jobId,auth){
         const channelMap=new Map();
         for(const ch of structure.channels||[]){
           const t=String(ch.type||"").toLowerCase();
-          if(["text","announcement","thread"].includes(t))channelMap.set(String(ch.id),ch);
+          if(["text","announcement","thread","public_thread","private_thread","announcement_thread","publicthread","privatethread","announcementthread","0","5","10","11","12"].includes(t))channelMap.set(String(ch.id),ch);
         }
         for(const th of extras.threads||[])channelMap.set(String(th.id),th);
         const channels=[...channelMap.values()];summary.channels+=channels.length;
