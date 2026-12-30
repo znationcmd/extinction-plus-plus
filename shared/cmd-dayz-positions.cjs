@@ -34,7 +34,13 @@ async function discover(ftp,s,reported=[]){
  }
  const newest=Math.max(0,...found.map(f=>f.mtime));
  // Never tail a historical populated log instead of today's empty active ADM.
- found.sort((a,b)=>Number(b.size>124&&b.mtime>=newest-3600000)-Number(a.size>124&&a.mtime>=newest-3600000)||Number(b.mtime>0)-Number(a.mtime>0)||b.mtime-a.mtime||b.size-a.size);
+ // Prefer a populated ADM while the newest rotation is still an empty 124-byte stub.
+ // A newly populated file immediately wins once it receives its first event.
+ found.sort((a,b)=>{
+  const usable=f=>f.size>124&&f.mtime>=newest-48*3600000;
+  if(usable(a)!==usable(b))return Number(usable(b))-Number(usable(a));
+  return b.mtime-a.mtime||b.size-a.size;
+ });
  if(process.env.RSS_ADM_DIAG!=='0')console.log('RSS ADM discovery '+String(s.map||s.name||s.id)+' candidates='+JSON.stringify(found.slice(0,8).map(f=>({path:f.remote,size:f.size,modified:f.mtime?new Date(f.mtime).toISOString():null})))+' selected='+(found[0]?.remote||'none'));
  return found[0]?.remote;
 }
