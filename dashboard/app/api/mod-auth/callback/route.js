@@ -33,7 +33,7 @@ export async function GET(req) {
       return NextResponse.redirect(target);
     }
     const persistent = await createSession(token,user);
-    const res = NextResponse.redirect(`${origin()}${saved.returnTo==='/groups'||/^\/shop-admin\?guildId=\d{15,22}$/.test(saved.returnTo||'')?saved.returnTo:'/select-discord'}`);
+    const res = NextResponse.redirect(`${origin()}${saved.returnTo==='/groups'||/^\/shop(?:-admin)?\?guildId=\d{15,22}$/.test(saved.returnTo||'')?saved.returnTo:'/select-discord'}`);
     res.cookies.set('extinction_mod_session', seal(persistent), { ...cookieOptions, maxAge:sessionLifetime });
     return res;
   } catch(e) { return failure(e); }

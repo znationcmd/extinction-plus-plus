@@ -27,6 +27,6 @@ export default async function StaffShop({searchParams}){
   const [all,selection]=await Promise.all([publicShop(g),publicDayzScope(g)]);
   const items=all.filter(i=>i.cmdCatalog).map(access.zeroPrice);
   items.sort((a,b)=>String(a.category||'').localeCompare(String(b.category||''),'fr')||String(a.name||'').localeCompare(String(b.name||''),'fr'));
-  return <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-5"><header className="card space-y-3"><h1 className="text-3xl font-black">Shop administrateur · 0 €</h1><p className="text-green-300 font-bold">Accès staff vérifié</p><p>Choisis ton serveur, ta carte et ton article. Aucun débit de banque. Ton rôle sera à nouveau contrôlé par le bot lors de la commande.</p><a href={'/shop?guildId='+g} className="btn bg-white/10 inline-block">Shop joueurs</a></header><CmdShopGrid items={items} selection={selection} staff/></main>;
+  return <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-5"><header className="card space-y-3"><h1 className="text-3xl font-black">Shop administrateur · 0 €</h1><p className="text-green-300 font-bold">Accès staff vérifié</p><p>Choisis ton serveur, ta carte et ton article. Aucun débit de banque. Ton rôle sera à nouveau contrôlé lors de la confirmation du panier.</p><a href={'/shop?guildId='+g} className="btn bg-white/10 inline-block">Shop joueurs</a></header><CmdShopGrid items={items} selection={selection} guildId={g} staff/></main>;
  }catch{return notice('Impossible de vérifier ton accès au shop staff. Réessaie dans un instant.');}
 }

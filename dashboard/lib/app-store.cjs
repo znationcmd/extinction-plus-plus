@@ -72,4 +72,20 @@ async function write(file,value) {
     snapshots.set(value,structuredClone(value));
   }
 }
-module.exports={read,write,merge,identity,ready};
+// Atomic checkout: evaluate against the latest state under the same row lock as write().
+async function transact(file,mutate){
+  if(process.env.NODE_ENV==='production'&&!process.env.DATABASE_URL)throw Object.assign(new Error('Stockage partagé indisponible.'),{status:503});
+  if(!process.env.DATABASE_URL){const state=await read(file);const result=mutate(state);if(result&&typeof result.then==='function')throw Error('Transaction synchrone requise.');await write(file,state);return result;}
+  const c=await (await ready()).connect();
+  try{
+    await c.query('BEGIN');
+    const state=(await c.query("SELECT data FROM extinction_app_state WHERE id='main' FOR UPDATE")).rows[0]?.data;
+    if(!state)throw Object.assign(new Error('Stockage non initialisé.'),{status:503});
+    const result=mutate(state);
+    if(result&&typeof result.then==='function')throw Error('Transaction synchrone requise.');
+    factionFlags.assertUnique(state.factions);
+    await c.query("UPDATE extinction_app_state SET data=$1, updated_at=NOW() WHERE id='main'",[JSON.stringify(state)]);
+    await c.query('COMMIT');return result;
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
+}
+module.exports={read,write,merge,identity,ready,transact};

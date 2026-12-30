@@ -35,7 +35,7 @@ export default async function Shop({searchParams}) {
   return (
     <Shell>
       <h2 className="mb-6 text-4xl font-black">{shops.some(i=>i.cmdCatalog)?"SHOP CMD EXTINCTION — DAYZ":"Shop"}</h2>
-      {(shops.some(i=>i.cmdCatalog)||selection?.platforms?.length>0)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)} selection={selection}/>}
+      {(shops.some(i=>i.cmdCatalog)||selection?.platforms?.length>0)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)} selection={selection} guildId={id}/>}
       {(!shops.some(i=>i.cmdCatalog)||shops.some(i=>!i.cmdCatalog))&&<div className="card mb-6">
         <h3 className="text-2xl font-black">Shop par serveur / map</h3>
         <p className="mt-2 text-white/70">Créer un item : /shop create jeu: DayZ serveur: MonServeur map: Sakhal name: Kit prix: 100</p>

@@ -32,10 +32,13 @@ function begin(db,s,actorId){
  }
  validate(s);if(!s.restartShopEnabled)throw new Error('Livraison au redémarrage non activée.');
  const queued=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued');
- const orders=queued[0]?.y==null?queued.slice(0,1):queued.filter(d=>d.y!=null).slice(0,20);
- if(!orders.length)return null;
- for(const d of orders)prepare(db,s,{kitItems:JSON.stringify(d.items)},{x:d.x,y:d.y,z:d.z});
- const ceOrder=orders[0].y==null?{id:orders[0].id,x:orders[0].x,z:orders[0].z,items:orders[0].items}:null;
+ if(!queued.length)return null;
+ const first=queued[0],ground=first.y==null,limit=ground?100:500;
+ const eligible=ground?(first.cartId?queued.filter(d=>d.y==null&&d.cartId===first.cartId&&d.userId===first.userId&&d.x===first.x&&d.z===first.z):[first]):queued.filter(d=>d.y!=null);
+ const orders=[];let total=0;
+ for(const d of eligible){const items=d.items||[],n=items.reduce((sum,i)=>sum+i.quantity,0);if(orders.length>=20||total+n>limit)break;prepare(db,s,{kitItems:JSON.stringify(items)},{x:d.x,y:d.y,z:d.z});orders.push(d);total+=n;}
+ if(!orders.length)throw Error('Quantité de livraison non valide.');
+ const ceOrder=ground?{id:orders[0].id,x:orders[0].x,z:orders[0].z,items:orders.flatMap(d=>d.items)}:null;
  const objects=ceOrder?[]:orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
  if(objects.length>500)throw new Error('500 objets maximum par lot ; réduire les commandes en attente.');
  const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),...(ceOrder?{ceOrder}:{}),createdAt:new Date().toISOString()};
@@ -49,3 +52,4 @@ function prepareBridge(db,s,item,position){
  return {serverId:s.id,items,x,y,z,deliveryMode:'bridge_restart',bridgeMode:'restart_ground',status:'bridge_queued'};
 }
 module.exports={prepareBridge,validate,map,prepare,active,begin,updateOrder};
+

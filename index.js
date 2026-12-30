@@ -750,7 +750,12 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
 
         if(staffMode&&!item.cmdCatalog)throw Error('Article DayZ du catalogue requis.');
         if(catalogBuy&&(!item.cmdCatalog||String(staffMode?0:item.price)!==interaction.customId.split(':')[3]))return interaction.reply({ephemeral:true,content:'Le prix ou l’article a changé. Recharge le shop.'});
-        if(item.cmdCatalog){const status=catalog.effective(db,interaction.guildId,item);if(!status.available)return interaction.reply({ephemeral:true,content:'❌ '+status.reason+' — aucun débit.'});}
+        if(item.cmdCatalog){
+          const quantity=catalogBuy?Number(interaction.customId.split(':')[4]||1):(interaction.options.getInteger('quantite')??1);
+          const orderId=catalogBuy?'cmd-order-'+require('node:crypto').createHash('sha256').update([interaction.guildId,interaction.user.id,interaction.message.id,id,...(staffMode?['staff']:[])].join(':')).digest('hex').slice(0,32):(staffMode?'staff-order-':'discord-order-')+interaction.id;
+          const order=await appStore.transact(dbPath,live=>require('./dashboard/lib/dayz-checkout.cjs').checkout(live,{guildId:interaction.guildId,userId:interaction.user.id,roles:adminShop.memberRoles(interaction.member),staff:staffMode,itemId:id,quantity,expectedUnitPrice:catalogBuy?Number(interaction.customId.split(':')[3]):undefined,position:{x,y,z},source:'discord',orderId}));
+          return interaction.reply({ephemeral:true,content:(order.alreadyRecorded?'Commande déjà enregistrée : ':'✅ Commande enregistrée : ')+order.itemName+' × '+order.quantity+' — '+catalog.formatPrice(order.price)+'\n'+order.map+' · X '+order.x+' / Z '+order.z+'\nRéférence : '+order.id+'\nLivraison au prochain redémarrage préparé par le bot.'+(order.deliveryMode==='dayz_vehicle_ce'?' Respawn permanent au point initial ; /vehicule commandes · /annuler commande-vehicule.':'')});
+        }
         if(item.hidden || item.enabled===false)return interaction.reply({ephemeral:true,content:'❌ Article indisponible.'});
         require('./dashboard/lib/multigame.cjs').validate({...item,serverId:item.serverId||item.server},db,interaction.guildId);
         const shopServer=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(shopServer&&(shopServer.enabled===false||shopServer.shopEnabled===false))throw new Error('Boutique désactivée sur ce serveur.');
