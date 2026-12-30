@@ -94,16 +94,16 @@ function queryPlayers(s){
 }
 async function inspect(db,s,deps={}){
  const service=deps.panel||panel, probe=deps.query||query;
- const [api,udp,roster]=await Promise.all([
+ const [api,udp,roster,stats]=await Promise.all([
   service.configured(s)?service.status(db,s).catch(()=>null):Promise.resolve(null),
-  probe(s).catch(()=>null),queryPlayers(s).catch(()=>null)
+  probe(s).catch(()=>null),queryPlayers(s).catch(()=>null),service.stats?service.stats(db,s).catch(e=>{console.warn('DAYZ STATS '+String(e.message));return null;}):null
  ]);
  console.log('RSS A2S PLAYER '+targets.target(s)?.key+' '+JSON.stringify(roster&&{count:roster.count,named:roster.named})+' info='+String(udp?.players)+' api='+String(api?.players));
  const state=normalizeStatus(api?.status);
  const up=state==='unknown'&&udp?'online':state;
  const players=up==='offline'||up==='transition'?null:(validInt(udp?.players)??validInt(api?.players));
  const slots=validInt(api?.slots)||validInt(udp?.slots)||validInt(s.slots)||null;
- return {s,status:up,players,slots,ping:validInt(udp?.ping,60000),canRestart:service.configured(s)&&Boolean(api),source:api?'panel':udp?'query':'unavailable'};
+ const latest=v=>{if(Array.isArray(v)){for(let i=v.length-1;i>=0;i--){const n=latest(v[i]);if(n!==null)return n;}return null;}if(v&&typeof v==='object')return latest(v.value??v.y??v.usage);if(v===null||v===undefined||v==='')return null;const n=Number(v);return Number.isFinite(n)&&n>=0?n:null;};const st=stats?.stats||stats?.gameserver||stats||{};const ram=latest(st.memoryUsage),cpu=latest(st.cpuUsage);console.log('DAYZ STATS '+targets.target(s)?.key+' fields='+Object.keys(st).join(',')+' ram='+ram+' cpu='+cpu);return {s,status:up,players,slots,ram,cpu,ping:validInt(udp?.ping,60000),canRestart:service.configured(s)&&Boolean(api),source:api?'panel':udp?'query':'unavailable'};
 }
 function label(s){return String(s.name||s.map||'DayZ').replace(/[\r\n]/g,' ').slice(0,88);}
 function platform(s){return s.platform||({dayz_ps:'PlayStation',dayz_xbox:'Xbox',dayz_pc:'PC'}[s.game]||'DayZ');}
@@ -122,14 +122,14 @@ function payload(rows){
   const player=r.players===null?'—':r.players+(r.slots!==null?' / '+r.slots:'');
   const ping=r.ping===null?'Indisponible':r.ping+' ms';
   const key=String(r.s.id),history=statusHistory.get(key)||[];
-  history.push({players:r.players,ping:r.ping});if(history.length>60)history.shift();statusHistory.set(key,history);
+  history.push({players:r.players,ping:r.ping,ram:r.ram,cpu:r.cpu});if(history.length>60)history.shift();statusHistory.set(key,history);
   const counts=history.map(x=>x.players).filter(Number.isFinite),pings=history.map(x=>x.ping).filter(Number.isFinite);
   const filled=r.players===null?0:Math.min(10,Math.round(10*r.players/Math.max(1,r.slots||10)));
   const meter=r.players===null?'Indisponible':'▰'.repeat(filled)+'▱'.repeat(10-filled);
   const graph='\n-# Occupation\n'+meter+'\n-# Joueurs · historique '+counts.length+' min\n`'+(trend(counts,r.slots||10)||'—')+'`\n-# Ping · historique '+pings.length+' min\n`'+(trend(pings,Math.max(1,...pings))||'—')+'`';
 
   const map=targets.target(r.s)?.key||String(r.s.map||'DayZ');
-  parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**'});
+  parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**\n🧠 RAM : **'+(r.ram??'Indisponible')+'** · ⚙️ CPU : **'+(r.cpu??'Indisponible')+'**'});
   parts.push({type:1,components:[{type:2,style:4,label:'Redémarrer',emoji:{name:'🔄'},custom_id:PREFIX+'restart:'+String(r.s.id),disabled:!r.canRestart}]});
  }
  if(!rows.length)parts.push({type:10,content:'Aucun des deux serveurs PlayStation n’est actuellement lié.'});
@@ -137,14 +137,14 @@ function payload(rows){
  return {flags:32768,components:[{type:17,accent_color:0x64748b,components:parts}],allowed_mentions:{parse:[]}};
 }
 async function renderStatusChart(rows){
- const sharp=require('sharp'),W=900,H=rows.length*250+65;
+ const sharp=require('sharp'),W=900,H=rows.length*430+65;
  const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><rect width="100%" height="100%" rx="18" fill="#111820"/><g font-family="sans-serif" fill="#e5e7eb"><text x="30" y="40" font-size="24" font-weight="bold">CMD EXTINCTION | LIVE MONITOR</text>';
  rows.forEach((r,i)=>{
- const y=65+i*250,key=targets.target(r.s)?.key||'dayz',color=key==='sakhal'?'#64d6ff':'#ffb52e',h=statusHistory.get(String(r.s.id))||[];
- svg+='<rect x="20" y="'+y+'" width="860" height="235" rx="12" fill="#1c2530"/><text x="40" y="'+(y+32)+'" font-size="24" fill="'+color+'">'+esc(key.toUpperCase())+'</text><text x="860" y="'+(y+32)+'" text-anchor="end" font-size="20">'+esc(r.players??'—')+'/'+esc(r.slots??'—')+' joueurs | '+esc(r.ping??'—')+' ms</text>';
- for(const [j,field,label,max] of [[0,'players','JOUEURS',Math.max(1,r.slots||10)],[1,'ping','PING (ms)',Math.max(1,...h.map(v=>v.ping||0))]]){
- const x=45+j*430,top=y+85,w=380,height=115;
+ const y=65+i*430,key=targets.target(r.s)?.key||'dayz',color=key==='sakhal'?'#64d6ff':'#ffb52e',h=statusHistory.get(String(r.s.id))||[];
+ svg+='<rect x="20" y="'+y+'" width="860" height="415" rx="12" fill="#1c2530"/><text x="40" y="'+(y+32)+'" font-size="24" fill="'+color+'">'+esc(key.toUpperCase())+'</text><text x="860" y="'+(y+32)+'" text-anchor="end" font-size="20">'+esc(r.players??'—')+'/'+esc(r.slots??'—')+' joueurs | '+esc(r.ping??'—')+' ms</text>';
+ for(const [j,field,label,max] of [[0,'players','JOUEURS',Math.max(1,r.slots||10)],[1,'ping','PING (ms)',Math.max(1,...h.map(v=>v.ping||0))],[2,'ram','RAM (NITRADO)',Math.max(1,...h.map(v=>v.ram||0))],[3,'cpu','CPU (NITRADO)',Math.max(1,...h.map(v=>v.cpu||0))]]){
+ const x=45+(j%2)*430,top=y+85+Math.floor(j/2)*180,w=380,height=115;
  svg+='<text x="'+x+'" y="'+(top-12)+'" font-size="16">'+label+'</text>';
  for(let k=0;k<=4;k++){const gy=top+k*height/4;svg+='<path d="M'+x+' '+gy+' h'+w+'" stroke="#43505d" stroke-dasharray="4 5"/>';}
  const pts=h.map((v,k)=>Number.isFinite(v[field])?[x+(h.length===1?w:k*w/Math.max(1,h.length-1)),top+height-Math.min(1,v[field]/max)*height]:null);
