@@ -55,3 +55,19 @@ test('all pass items are tested together, missing class stops preparation, only 
   assert.deepEqual(db.connectedServers[0].restartClasses,s.restartClasses);assert.equal(s.restartShopEnabled,true);
  }
 });
+
+test('ten digital locks: only the verified class is activated after physical confirmation',async()=>{
+ const {db,s}=fixture();cal.prepare(db,'g',s,meta);
+ const opts={locks:true,panelStatus:async()=>({status:'running',players:0}),verifyClass:async(d,s,c)=>c==='DigitalCodeLock'};
+ await assert.rejects(ground.queue(db,'g',s,'admin',3000,4000,{...opts,panelStatus:async()=>({status:'running',players:1})}),/vide/);
+ await assert.rejects(ground.queue(db,'g',s,'admin',3000,4000,{...opts,verifyClass:async()=>false}),/DigitalCodeLock/);
+ const b=await ground.queue(db,'g',s,'admin',3000,4000,opts);
+ assert.deepEqual(b.ceOrder.items,[{className:'DigitalCodeLock',quantity:10}]);
+ assert.equal(ground.validBatch(db,s,b),true);assert.equal(db.deliveries[0].price,0);
+ await assert.rejects(ground.queue(db,'g',s,'admin',3000,4000,opts),/lot/);
+ b.ceOrder.items[0].quantity=11;assert.equal(ground.validBatch(db,s,b),false);b.ceOrder.items[0].quantity=10;
+ assert.throws(()=>ground.confirm(db,'g',s,b.id,'admin',{locks:true}),/complet/);
+ b.status='complete';db.deliveries[0].status='restart_spawn_unverified';
+ assert.throws(()=>ground.confirm(db,'g',s,b.id,'admin',{fullPass:true}),/complet/);
+ ground.confirm(db,'g',s,b.id,'admin',{locks:true});assert.deepEqual(s.restartClasses,['DigitalCodeLock']);
+});
