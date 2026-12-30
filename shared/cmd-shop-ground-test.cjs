@@ -4,7 +4,7 @@ const pos=require('./cmd-dayz-positions.cjs');
 const cal=require('./cmd-shop-calibration.cjs');
 const model=require('../dashboard/lib/restart-shop.cjs');
 const TEST_CLASS='BandageDressing';
-const treasureItems=[{className:'SeaChest',quantity:1}];
+const treasureItems=[{className:'SeaChest',quantity:1},{className:'DigitalCodeLock',quantity:10}];
 const treasureLoot=[{className:'DigitalCodeLock',quantity:10}];
 const isTreasure=b=>b.staffTreasureTest===true;
 const passItems=()=>require('../dashboard/lib/cmd-dayz-pass-items.cjs').testItems();
