@@ -182,6 +182,18 @@ client.once('clientReady', () => {
   }
   cmdDayzVotePanel();setInterval(cmdDayzVotePanel,60000).unref();
   require('./shared/dayz-status-panel').start({client,loadDb});
+  (async()=>{
+   const g=String(process.env.GUILD_ID||'');if(!g)return;
+   const db=await loadDb();const marker='sakhal-lock-test-5353-10156-20261230';
+   if(db.cmdRequestedTests?.[marker])return;
+   const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key==='sakhal');
+   if(!s)throw Error('Sakhal introuvable');
+   const guild=await client.guilds.fetch(g);
+   const b=await require('./shared/cmd-shop-ground-test.cjs').queue(db,g,{...s,guildId:g},guild.ownerId,5353,10156,{locks:true});
+   db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;
+   await saveDb(db);console.log('CMD LOCK TEST QUEUED '+b.id+' Sakhal X5353 Z10156');
+  })().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
+
   require('./shared/dayz-entertainment').start({client,loadDb});
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
