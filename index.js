@@ -882,16 +882,20 @@ async function publishOfficialPortal(bot){
  const url='https://cmd-extinction-dayz-production.up.railway.app/?', marker='🌐 Site officiel — CMD EXTINCTION DAYZ';
  const recent=await channel.messages.fetch({limit:100});
  const existing=recent.find(m=>m.author.id===bot.user.id&&m.content===marker);
- if(existing?.attachments.size&&existing.components.length)return;
- let source=await channel.messages.fetch('1587904910962331770').catch(()=>null);
+
+ const state=await loadDb();const saved=state.officialPortalArchive?.['1587904910962331770'];let bytes=saved?.base64?Buffer.from(saved.base64,'base64'):null;let filename=saved?.filename||'portal.png';
+ if(!bytes){
+ let source=existing?.attachments.size?existing:await channel.messages.fetch('1587904910962331770').catch(()=>null);
  if(!source){for(const c of channel.guild.channels.cache.values()){if(c.id===channel.id||!c.messages?.fetch)continue;source=await c.messages.fetch('1587904910962331770').catch(()=>null);if(source)break;}}
  const a=source?.attachments.find(a=>a.contentType?.startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(a.name||''));
  const image=a?.url||source?.embeds.find(e=>e.image?.url)?.image?.url;
  if(!image)throw Error('Portal source image missing');
  const res=await fetch(image,{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Portal image HTTP '+res.status);
- const bytes=Buffer.from(await res.arrayBuffer());
+ bytes=Buffer.from(await res.arrayBuffer());
  if(!bytes.length||bytes.length>8*1024*1024)throw Error('Portal image size');
- const payload={content:marker,files:[{attachment:bytes,name:a?.name||'portal.png'}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
+filename=a?.name||'portal.png';const latest=await loadDb();latest.officialPortalArchive||={};latest.officialPortalArchive['1587904910962331770']={filename,base64:bytes.toString('base64')};await saveDb(latest);const check=await loadDb();if(check.officialPortalArchive?.['1587904910962331770']?.base64!==bytes.toString('base64'))throw Error('archive verification failed');console.log('OFFICIAL PORTAL ARCHIVED 1587904910962331770 bytes='+bytes.length);}
+ if(existing?.attachments.size&&existing.components.length)return;
+ const payload={content:marker,files:[{attachment:bytes,name:filename}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
  const posted=existing?await existing.edit(payload):await channel.send(payload);
  console.log('OFFICIAL PORTAL PUBLISHED '+posted.id+' channel='+channel.id);
 }
