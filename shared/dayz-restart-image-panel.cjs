@@ -19,7 +19,7 @@ function nextFromParis(hhmm,now=Date.now()){
 }
 function extract(message,now=Date.now()){
  const embeds=message.embeds||[];
- const body=[message.content||'',...embeds.flatMap(e=>[e.title||'',e.description||'',...(e.fields||[]).map(f=>f.name+' '+f.value),e.footer?.text||''])].join('\n');
+ const body=[message.content||'',...(message.attachments?.values?Array.from(message.attachments.values()).map(a=>a.description||''):[]),...embeds.flatMap(e=>[e.title||'',e.description||'',...(e.fields||[]).map(f=>f.name+' '+f.value),e.footer?.text||''])].join('\n');
  if(!body.includes(MARKER))return null;
  const rows=[];
  for(const name of MAPS){
@@ -40,7 +40,7 @@ async function tick(client){
   const ch=await client.channels.fetch(CHANNEL);
   if(!ch?.messages?.fetch)return;
   const recent=await ch.messages.fetch({limit:100});
-  const message=recent.find(m=>m.author?.id===client.user.id&&[m.content||'',...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' ').includes(MARKER));
+  const message=recent.find(m=>m.author?.id===client.user.id&&[m.content||'',...Array.from(m.attachments?.values?.()||[]).map(a=>a.description||''),...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' ').includes(MARKER));
   if(!message){console.warn('RSS restart GIF: panel not found among last 100 messages');return;}
   const rows=extract(message);
   if(!rows){console.warn('RSS restart GIF: schedule could not be parsed from existing panel');return;}
@@ -48,9 +48,8 @@ async function tick(client){
   const base64=archive?.restartImageArchive?.imageBase64;
   const background=base64?Buffer.from(base64,'base64'):null;
   const gif=await renderCountdownGif(rows,{frames:10,now:Date.now(),background});
-  const attachment=new AttachmentBuilder(gif,{name:'extinction-dayz-restart.gif'});
-  const embed={title:'⏱️ REDÉMARRAGES DAYZ — COMPTE À REBOURS',description:rows.map(r=>'**'+r.name+' — PLAYSTATION** : <t:'+Math.floor(r.next/1000)+':R> · <t:'+Math.floor(r.next/1000)+':t>').join('\n'),image:{url:'attachment://extinction-dayz-restart.gif'},footer:{text:MARKER},color:0x7037ad};
-  await message.edit({content:'',embeds:[embed],files:[attachment],attachments:[],allowedMentions:{parse:[]}});
+  const attachment=new AttachmentBuilder(gif,{name:'extinction-dayz-restart.gif',description:MARKER+' '+rows.map(r=>r.name+' <t:'+Math.floor(r.next/1000)+':R> '+new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(r.next))).join(' ')});
+  await message.edit({content:'',embeds:[],files:[attachment],attachments:[],allowedMentions:{parse:[]}});
   console.log('RSS restart GIF updated',message.id,rows.map(r=>r.name+':'+new Date(r.next).toISOString()).join(' '));
  }catch(e){console.warn('RSS restart GIF update failed',e.code||e.message);}
  finally{busy=false;}
