@@ -49,7 +49,7 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
  const fresh=previous?.file==='api:'+file&&now-Date.parse(previous.checkedAt)<=120000&&Number.isSafeInteger(previous.offset)&&previous.offset>=0;
  const start=fresh?previous.offset:0;
  const r=await fetch(url,{headers:{Range:fresh?'bytes='+start+'-':'bytes=0-0'},redirect:'error',signal:AbortSignal.timeout(12000)});
- const checkedAt=new Date().toISOString(),reset=offset=>({status:'reading',file:'api:'+file,offset,carry:'',players:{},checkedAt,reportedAdm:true});
+ console.log('RSS API ADM '+target(s).key+' file='+file+' HTTP='+r.status+' range='+String(r.headers.get('content-range'))+' length='+String(r.headers.get('content-length'))+' cursor='+start); const checkedAt=new Date().toISOString(),reset=offset=>({status:'reading',file:'api:'+file,offset,carry:'',players:{},checkedAt,reportedAdm:true});
  if(r.status===416){const size=Number(r.headers.get('content-range')?.match(/\*\/(\d+)$/)?.[1]);await r.body?.cancel();if(Number.isSafeInteger(size)){if(fresh&&size===start)return {...previous,status:'reading',checkedAt,reportedAdm:true,players:ingest({...previous.players},[],now)};return reset(size);}continue;}
  if(!r.ok){await r.body?.cancel();continue;}
  const range=r.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);const size=Number(range?.[3]||r.headers.get('content-length'));if(!Number.isSafeInteger(size)||size<0){await r.body?.cancel();continue;}
@@ -66,7 +66,7 @@ async function scan(db,s,g,previous,dep={}){
  let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
-  if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return result;}
+  if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
   // On rotation, consume the unread tail of the previously active file before
   // switching. Nitrado may rotate ADM between two polling ticks.
   if(previous?.file&&previous.file!==file&&!previous.file.startsWith('api:')&&dep.onLines&&
