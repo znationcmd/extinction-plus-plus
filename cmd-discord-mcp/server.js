@@ -297,7 +297,7 @@ function dashboardPage(auth,initialNativeGuilds=[]){
     const label=escHtml(g.name||"Serveur"),rawIcon=String(g.icon||"").trim(),sourceId=String(g.source_discord_id||g.id||"");
     const icon=/^https?:\/\//i.test(rawIcon)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(rawIcon)||/^\/(?!\/)[\w./?=&%-]+$/.test(rawIcon)
       ?rawIcon:/^\d{15,22}$/.test(sourceId)&&/^[a-z0-9_]{12,100}$/i.test(rawIcon)
-      ?"https://cdn.discordapp.com/icons/"+sourceId+"/"+rawIcon+".webp?size=256":"";
+      ?"https://cdn.discordapp.com/icons/"+sourceId+"/"+rawIcon+(rawIcon.startsWith("a_")?".gif":".webp")+"?size=256":"";
     const initial=escHtml(String(g.name||"?").slice(0,2).toUpperCase());const visual=icon?'<img src="'+escHtml(icon)+'" alt="" onerror="this.parentElement.classList.add(\'cmd-icon-failed\')"><span class="rail-initial cmd-icon-fallback">'+initial+'</span>':'<span class="rail-initial">'+initial+'</span>';
     return '<a class="rail-server" href="/dashboard?openNative='+encodeURIComponent(g.id)+'" title="'+label+'">'+visual+'</a>';
   }).join("");
@@ -331,7 +331,7 @@ function dashboardPage(auth,initialNativeGuilds=[]){
       history.replaceState(history.state||{},"",url.pathname+url.search+url.hash);
     }catch{}
   }
-  function iconUrl(g){if(!g||!g.icon)return '';const v=String(g.icon).trim();if(/^https?:\/\//i.test(v)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(v)||/^\/(?!\/)[\w./?=&%-]+$/.test(v))return v;const id=String(g.source_discord_id||g.id||'');if(/^\d{15,22}$/.test(id)&&/^[a-z0-9_]{12,100}$/i.test(v))return 'https://cdn.discordapp.com/icons/'+id+'/'+v+'.webp?size=256';return ''}
+  function iconUrl(g){if(!g||!g.icon)return '';const v=String(g.icon).trim();if(/^https?:\/\//i.test(v)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(v)||/^\/(?!\/)[\w./?=&%-]+$/.test(v))return v;const id=String(g.source_discord_id||g.id||'');if(/^\d{15,22}$/.test(id)&&/^[a-z0-9_]{12,100}$/i.test(v))return 'https://cdn.discordapp.com/icons/'+id+'/'+v+(v.startsWith('a_')?'.gif':'.webp')+'?size=256';return ''}
   function iconHtml(g){const u=iconUrl(g),initial=esc((g.name||'?').slice(0,2).toUpperCase());return u?'<img src="'+esc(u)+'" alt="" onerror="this.parentElement.classList.add(\'cmd-icon-failed\')"><span class="rail-initial cmd-icon-fallback" aria-hidden="true">'+initial+'</span>':'<span class="rail-initial">'+initial+'</span>'}
   async function loadGuilds(){
     const results=await Promise.allSettled([api('/api/dashboard/guilds'),api('/api/native/guilds'),api('/api/folders'),api('/api/server-layout')]);
@@ -3592,7 +3592,7 @@ async function restoreNativeServersFromMirror(auth,{offset=0,limit=6}={}){
     try{
       const meta=snap.meta||{},struct=snap.structure||{},name=safeText(meta.name||struct.name||("Discord "+sourceId),100);
       const iconRaw=String(meta.icon||"");
-      const icon=/^https:\/\//.test(iconRaw)?iconRaw:/^[a-z0-9_]+$/i.test(iconRaw)&&iconRaw?("https://cdn.discordapp.com/icons/"+sourceId+"/"+iconRaw+".webp?size=256"):null;
+      const icon=/^https:\/\//.test(iconRaw)?iconRaw:/^[a-z0-9_]+$/i.test(iconRaw)&&iconRaw?("https://cdn.discordapp.com/icons/"+sourceId+"/"+iconRaw+(iconRaw.startsWith("a_")?".gif":".webp")+"?size=256"):null;
       const found=await pool.query("SELECT id FROM cmd_native_guilds WHERE owner_user_id=$1 AND source_discord_id=$2 LIMIT 1",[uid,sourceId]);
       const nativeId=found.rows[0]?.id||crypto.randomUUID();
       if(!found.rows[0]){
