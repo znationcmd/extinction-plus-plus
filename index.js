@@ -193,6 +193,21 @@ client.once('clientReady', () => {
    db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;
    await saveDb(db);console.log('CMD LOCK TEST QUEUED '+b.id+' Sakhal X5353 Z10156');
   })().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
+  const tryTreasureTest=async()=>{
+   const g=String(process.env.GUILD_ID||'');if(!g)return;
+   const db=await loadDb(),marker='sakhal-treasure-test-5353-10156-20261230';
+   if(db.cmdRequestedTests?.[marker])return;
+   const lockId=db.cmdRequestedTests?.['sakhal-lock-test-5353-10156-20261230'];
+   if(!lockId||!(db.restartBatches||[]).some(b=>b.id===lockId&&b.status==='complete'))return;
+   const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key==='sakhal');
+   if(!s)return;
+   const guild=await client.guilds.fetch(g);
+   const b=await require('./shared/cmd-shop-ground-test.cjs').queue(db,g,{...s,guildId:g},guild.ownerId,5353,10156,{treasure:true});
+   db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;await saveDb(db);
+   console.log('CMD TREASURE TEST QUEUED '+b.id);
+  };
+  setInterval(()=>tryTreasureTest().catch(e=>console.warn('CMD TREASURE TEST BLOCKED '+e.message)),60000).unref();
+
 
   require('./shared/dayz-entertainment').start({client,loadDb});
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
