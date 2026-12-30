@@ -68,6 +68,21 @@ async function scan(db,s,g,previous,dep={}){
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
   if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return result;}
+  // On rotation, consume the unread tail of the previously active file before
+  // switching. Nitrado may rotate ADM between two polling ticks.
+  if(previous?.file&&previous.file!==file&&!previous.file.startsWith('api:')&&dep.onLines&&
+     Number.isSafeInteger(previous.offset)&&previous.offset>=0&&
+     now-Date.parse(previous.checkedAt)<2*60*60*1000){
+   try{
+    const oldSize=await ftp.size(previous.file);
+    if(oldSize>previous.offset&&oldSize-previous.offset<=2*1024*1024){
+     const oldBuffer=await files.download(ftp,previous.file,previous.offset,2*1024*1024);
+     const oldLines=live.split(oldBuffer,previous.carry||'');
+     if(oldLines.lines.length)await dep.onLines(oldLines.lines,previous.file,previous.offset);
+     console.log('RSS ADM rotation recovered '+oldLines.lines.length+' lines from '+path.basename(previous.file));
+    }
+   }catch(error){console.warn('RSS ADM rotation recovery skipped: '+(error?.message||String(error)));}
+  }
   // Never import historical positions as fresh. On first read, reset, rotation or long outage, tail from EOF.
   if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString()};
   const next={...previous,status:'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;if(dep.onLines)await dep.onLines(split.lines,file,previous.offset);ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
