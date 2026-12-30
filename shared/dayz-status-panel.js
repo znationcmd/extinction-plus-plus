@@ -165,6 +165,12 @@ async function publish(client,loadDb){
   const visible=visibleRows(rows);
   const data=payload(visible);const files=[];data.attachments=[];
   const parts=data.components[0].components;
+  try{
+   const source=await channel.messages.fetch('1587902435567870004');
+   const url=source.attachments.find(a=>a.contentType?.startsWith('image/'))?.url||source.embeds.find(e=>e.image?.url)?.image?.url;
+   if(url){for(let i=1;i<parts.length;i++){const part=parts[i];if(part.type===10&&part.content.includes('joueurs')&&part.content.includes('📶'))parts[i]={type:9,components:[part],accessory:{type:11,media:{url}}};}}
+  }catch(e){console.warn('DAYZ STATUS LOGO '+String(e.code||e.message));}
+
   for(let i=0;i<Math.min(2,visible.length);i++){try{
    const name='dayz-'+(targets.target(visible[i].s)?.key||i)+'.png';
    const png=await renderStatusChart([visible[i]]);
