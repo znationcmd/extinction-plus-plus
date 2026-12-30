@@ -38,14 +38,14 @@ function checkout(db,{guildId:g,userId:u,roles=[],staff=false,itemId,quantity,ex
    chosen=x===null?positions.latest(db,g,server,u):{x,z};
    prepared=vehicles.prepare(db,server,ordered,chosen,id);
  }else if(!item.cmdVehicle&&item.deliveryMode==='dayz_restart'){
-   if(staffTrial&&!current.available){const m=restart.map(db,server);if(!m||!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||x<=m.xMin||x>=m.xMax||z<=m.yMin||z>=m.yMax)fail('Choisis un point valide sur Sakhal.');chosen={x,z,y:null};prepared={serverId:server.id,items:require('./shop-items.cjs').items(ordered),deliveryMode:'dayz_restart',status:'staff_test_pending',staffTestPending:true};}else{chosen=positions.choose(db,g,server,u,{x,y,z});prepared=restart.prepare(db,server,ordered,chosen);}
+   if(current.trial||(staffTrial&&!current.available)){const m=restart.map(db,server);if(!m||!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||x<=m.xMin||x>=m.xMax||z<=m.yMin||z>=m.yMax)fail('Choisis un point valide sur Sakhal.');chosen={x,z,y:null};prepared={serverId:server.id,items:require('./shop-items.cjs').items(ordered),deliveryMode:'dayz_restart',status:'staff_test_pending',staffTestPending:true,trialPaymentDeferred:!staff};}else{chosen=positions.choose(db,g,server,u,{x,y,z});prepared=restart.prepare(db,server,ordered,chosen);}
  }else fail('Mode de livraison non pris en charge par le shop DayZ.');
  const account=(db.bank?.accounts||[]).find(a=>a.guildId===g&&a.userId===u);
  if(!staff&&ordered.price>0&&(!account||!Number.isSafeInteger(account.bank)||account.bank<ordered.price))fail('Solde banque insuffisant.',409);
  const createdAt=new Date().toISOString();
  const purchase={id,guildId:g,userId:u,itemId,itemName:item.name,game:server.game,server:server.id,map:server.map,price:ordered.price,unitPrice:ordered.unitPrice,orderQuantity:quantity,...audit,source,checkoutSignature:signature,createdAt,...chosen,...prepared};
  const delivery={...purchase};
- if(!staff&&ordered.price>0){account.bank-=ordered.price;db.economy||={currencies:[],transactions:[]};(db.economy.transactions||=[]).push({id:crypto.randomUUID(),guildId:g,userId:u,to:u,amount:-ordered.price,type:'shop_purchase',reason:item.name+' × '+quantity,orderId:id,createdAt});}
+ if(!staff&&ordered.price>0&&!prepared.trialPaymentDeferred){account.bank-=ordered.price;db.economy||={currencies:[],transactions:[]};(db.economy.transactions||=[]).push({id:crypto.randomUUID(),guildId:g,userId:u,to:u,amount:-ordered.price,type:'shop_purchase',reason:item.name+' × '+quantity,orderId:id,createdAt});}
  (db.shopPurchases||=[]).push(purchase);(db.deliveries||=[]).push(delivery);
  return receipt(purchase);
 }
