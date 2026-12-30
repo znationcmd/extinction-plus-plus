@@ -59,6 +59,22 @@ function start({client,loadDb,saveDb}){let busy=false;
  await deliveryNotices({client,loadDb,saveDb});
  await deliver({client,loadDb,saveDb});
  }catch(e){console.error('Événements automatiques : service indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});lock.release();}busy=false;}}
- tick();const timer=setInterval(tick,30000);timer.unref();return timer;
+ tick();const timer=setInterval(tick,30000);timer.unref();
+ // Lightweight RSS player feed, independent of shop/maintenance cycles.
+ let playerBusy=false;
+ async function playerTick(){
+  if(playerBusy||busy)return;playerBusy=true;let conn;
+  try{
+   if(process.env.DATABASE_URL){
+    conn=await(await appStore.ready()).connect();
+    if(!(await conn.query('SELECT pg_try_advisory_lock(221100,1704) AS locked')).rows[0].locked)return;
+   }
+   await require('./rss-dayz').pollPlayerFeeds({loadDb,saveDb});
+   await deliver({client,loadDb,saveDb});
+  }catch(e){console.warn('Fast RSS player feed unavailable:',e.code||e.name||'error');}
+  finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});conn.release();}playerBusy=false;}
+ }
+ const playerTimer=setInterval(playerTick,5000);playerTimer.unref();
+ return timer;
 }
 module.exports={start,poll,failure,deliver,configKey,locate,state};
