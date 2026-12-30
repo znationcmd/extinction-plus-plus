@@ -1,0 +1,27 @@
+name: Dashboard build diagnosis
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dashboard/**'
+      - '.github/workflows/dashboard-build-diagnosis.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          SESSION_SECRET: 'diagnostic-placeholder-only-not-production-0123456789'
+          ENCRYPTION_KEY: 'diagnostic-placeholder-only-not-production-0123456789'
