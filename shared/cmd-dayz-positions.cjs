@@ -84,6 +84,17 @@ async function scan(db,s,g,previous,dep={}){
   }catch(e){console.warn('RSS NASDARA API directory unavailable '+dir);}}
   reported=[...new Set(reported)];
  }
+ if(apiToken&&reported.length){
+  const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
+  const dir=path.dirname(reported.find(p=>p.startsWith('/games/'))||reported[0]);
+  const probePaths=['DayZServer_PS4_x64.ADM','DayZServer_PS4_x64.RPT'].map(n=>path.join(dir,n));
+  await Promise.all(probePaths.map(async file=>{try{
+   const signed=await api.request('/services/'+service+'/gameservers/file_server/download?file='+encodeURIComponent(file),{signal:AbortSignal.timeout(4000)});
+   const url=safeDownloadUrl(signed.data?.token?.url||signed.data?.url);if(!url){console.log('RSS LIVE PROBE '+target(s).key+' '+path.basename(file)+' no-url');return;}
+   const r=await fetch(url,{headers:{Range:'bytes=0-0','Cache-Control':'no-cache'},redirect:'error',signal:AbortSignal.timeout(4000)});
+   console.log('RSS LIVE PROBE '+target(s).key+' '+path.basename(file)+' HTTP='+r.status+' size='+r.headers.get('content-length')+' range='+r.headers.get('content-range'));await r.body?.cancel();
+  }catch(e){console.log('RSS LIVE PROBE '+target(s).key+' '+path.basename(file)+' unavailable');}}));
+ }
  if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return {...result,discoveryAt:now,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
