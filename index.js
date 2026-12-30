@@ -184,6 +184,18 @@ client.once('clientReady', () => {
   require('./shared/dayz-status-panel').start({client,loadDb});
   (async()=>{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
+   const guild=await client.guilds.fetch(g),roles=await guild.roles.fetch();
+   const ids=['1389520102646481006','1446583190432124948','1397099987258576949'];
+   if(ids.some(id=>!roles.has(id)||roles.get(id).managed||id===g))throw Error('Rôles fournis non vérifiés dans le Discord CMD');
+   const db=await loadDb(),admin=require('./dashboard/lib/admin-shop.cjs');
+   if(db.cmdStaffRoleSetup20261230)return;
+   for(const id of ids)admin.setRole(db,g,roles.get(id),true,guild.ownerId);
+   db.cmdStaffRoleSetup20261230=true;await saveDb(db);
+   console.log('CMD STAFF ROLES AUTHORIZED '+ids.join(','));
+  })().catch(e=>console.warn('CMD STAFF ROLES BLOCKED '+e.message));
+
+  (async()=>{
+   const g=String(process.env.GUILD_ID||'');if(!g)return;
    const db=await loadDb();const marker='sakhal-lock-test-5353-10156-20261230';
    if(db.cmdRequestedTests?.[marker])return;
    const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key==='sakhal');
