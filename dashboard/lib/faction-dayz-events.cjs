@@ -2,6 +2,22 @@
 const model=require('./faction-fiche.cjs');
 const crypto=require('node:crypto');
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
+function playerDescription(db,s,e,now){
+ const actor=e.actors?.[0];
+ const cached=(db.livePlayers||[]).find(p=>p.guildId===s.guildId&&p.serverId===s.id&&p.uid===e.playerUid);
+ const x=Number.isFinite(actor?.x)?actor.x:cached?.x;
+ const z=Number.isFinite(actor?.z)?actor.z:cached?.z;
+ const y=Number.isFinite(actor?.y)?actor.y:cached?.y;
+ const map=model.mapKey(s.map);
+ let description='Joueur : **'+e.player.slice(0,120)+'**\nHeure du journal : '+(e.logTime||'—');
+ if(Number.isFinite(x)&&Number.isFinite(z)){
+  description+='\n📍 **Position du joueur** : X '+x.toFixed(1)+' / Z '+z.toFixed(1)+(Number.isFinite(y)?' / Altitude '+y.toFixed(1):'');
+  const url=model.locationUrl(map,{x,z});
+  if(url)description+='\n[Voir sur iZurvive]('+url+')';
+  if(!Number.isFinite(actor?.x))description+='\n*Dernière position connue (journal ADM)*';
+ }else description+='\n📍 Position indisponible dans les logs ADM';
+ return description;
+}
 function record(db,s,e,id,now){const map=model.mapKey(s.map),g=s.guildId;if(!g||(!s.customFeeds&&!s.rssDayzFeeds))return false;const settings=s.customFeeds?{playerChannelId:s.playerChannelId,deathChannelId:s.deathChannelId,buildChannelId:s.buildChannelId,buildPrivate:false}:s.rssDayzFeeds,info=model.MAPS[map]||{name:s.map||s.name},a=e.actors?.[0];db.liveAlerts||=[];
  if(e.type==='construction'){
  const stats=db.rssConstructionStats||={},key=hash(g+':'+s.id+':'+e.playerUid);
@@ -12,7 +28,7 @@ function record(db,s,e,id,now){const map=model.mapKey(s.map),g=s.guildId;if(!g||
  if(e.action==='built'&&coords){const links=(db.playerLinks||[]).filter(l=>l.guildId===g&&l.serverId===s.id&&l.uid===e.playerUid&&l.verified===true);if(links.length===1){const fs=(db.factions||[]).filter(f=>f.guildId===g&&f.profile&&f.members?.includes(links[0].userId));if(fs.length===1){const f=fs[0];f.profile.observations||={};f.profile.observations[map]={x:a.x,z:a.z,item:e.item,at:now};}}}
  return true;
  }
- if(['connect','disconnect'].includes(e.type)&&settings.playerChannelId){db.liveAlerts.push({id:hash(id+':rss-player'),guildId:g,serverId:s.id,channelId:settings.playerChannelId,privateStaff:false,kind:'player',embed:{title:(e.type==='connect'?'🟢 Connexion':'🔴 Déconnexion')+' · '+info.name,description:'Joueur : **'+e.player.slice(0,120)+'**\nHeure du journal : '+(e.logTime||'—'),color:e.type==='connect'?0x299969:0xC44A4A},content:'Événement joueur',createdAt:now});return true;}
+ if(['connect','disconnect'].includes(e.type)&&settings.playerChannelId){db.liveAlerts.push({id:hash(id+':rss-player'),guildId:g,serverId:s.id,channelId:settings.playerChannelId,privateStaff:false,kind:'player',embed:{title:(e.type==='connect'?'🟢 Connexion':'🔴 Déconnexion')+' · '+info.name,description:playerDescription(db,s,e,now),color:e.type==='connect'?0x299969:0xC44A4A},content:'Événement joueur',createdAt:now});return true;}
  if(['death','kill','suicide'].includes(e.type)&&settings.deathChannelId){if(!db.liveAlerts.some(a=>a.id===hash(id+':rss-death')))db.liveAlerts.push({id:hash(id+':rss-death'),guildId:g,serverId:s.id,channelId:settings.deathChannelId,kind:'death',embed:{title:'☠️ '+(e.type==='kill'?'Joueur éliminé':e.type==='suicide'?'Suicide':'Décès')+' · '+info.name,description:'Joueur : **'+e.player.slice(0,120)+'**'+(e.killer?'\nCause : '+e.killer.slice(0,120):'')+'\nHeure du journal : '+(e.logTime||'—'),color:0xC44A4A},content:'Décès en jeu',createdAt:now});return true;}
  return false;
 }
