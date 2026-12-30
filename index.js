@@ -189,8 +189,8 @@ client.once('clientReady', () => {
    const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key==='sakhal');
    if(!s)throw Error('Sakhal introuvable');
    const guild=await client.guilds.fetch(g);
-   const b=await require('./shared/cmd-shop-ground-test.cjs').queue(db,g,{...s,guildId:g},guild.ownerId,5353,10156,{locks:true});
-   db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;
+   const b=await require('./shared/cmd-shop-ground-test.cjs').queue(db,g,{...s,guildId:g},guild.ownerId,5353,10156,{treasure:true});
+   db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;db.cmdRequestedTests['sakhal-treasure-test-5353-10156-20261230']=b.id;
    await saveDb(db);console.log('CMD LOCK TEST QUEUED '+b.id+' Sakhal X5353 Z10156');
   })().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
   const tryTreasureTest=async()=>{
