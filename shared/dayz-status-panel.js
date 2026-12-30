@@ -163,7 +163,16 @@ async function publish(client,loadDb){
   const db=await loadDb(), list=servers(db,channel.guildId).slice(0,25), rows=[];
   for(let i=0;i<list.length;i+=5)rows.push(...await Promise.all(list.slice(i,i+5).map(s=>inspect(db,s))));
   const visible=visibleRows(rows);
-  const data=payload(visible);let files;try{const png=await renderStatusChart(visible);files=[{name:'dayz-monitor.png',data:png}];data.attachments=[{id:0,filename:'dayz-monitor.png'}];data.components[0].components.splice(1,0,{type:12,items:[{media:{url:'attachment://dayz-monitor.png'}}]});}catch(e){console.warn('DAYZ CHART '+e.message);}
+  const data=payload(visible);const files=[];data.attachments=[];
+  const parts=data.components[0].components;
+  for(let i=0;i<Math.min(2,visible.length);i++){try{
+   const name='dayz-'+(targets.target(visible[i].s)?.key||i)+'.png';
+   const png=await renderStatusChart([visible[i]]);
+   const id=files.length;files.push({name,data:png});data.attachments.push({id,filename:name});
+   const buttonIndex=parts.findIndex(p=>p.type===1&&p.components?.some(c=>c.custom_id===PREFIX+'restart:'+String(visible[i].s.id)));
+   if(buttonIndex>=0)parts.splice(buttonIndex,0,{type:12,items:[{media:{url:'attachment://'+name}}]});
+  }catch(e){console.warn('DAYZ CHART '+e.message);}}
+
   const route='/channels/'+channel.id+'/messages';
   if(!messageId){
    const recent=await channel.messages.fetch({limit:100});
@@ -185,7 +194,7 @@ async function publish(client,loadDb){
   }
   if(!messageId){raw=await client.rest.post(route,{body:data,files});messageId=raw.id;}
   const verified=await client.rest.get(route+'/'+messageId);
-  console.log('DAYZ CHART VERIFY attachments='+JSON.stringify((verified.attachments||[]).map(a=>({filename:a.filename,size:a.size})))+' media='+JSON.stringify(verified.components||[]).includes('dayz-monitor.png'));if(!(verified.flags&32768)||!JSON.stringify(verified.components).includes('ÉTAT DES SERVEURS DAYZ'))throw Error('Panneau non confirmé.');
+  console.log('DAYZ CHART VERIFY attachments='+JSON.stringify((verified.attachments||[]).map(a=>({filename:a.filename,size:a.size})))+' media='+JSON.stringify(verified.components||[]).includes('dayz-nasdara.png')&&JSON.stringify(verified.components||[]).includes('dayz-sakhal.png'));if(!(verified.flags&32768)||!JSON.stringify(verified.components).includes('ÉTAT DES SERVEURS DAYZ'))throw Error('Panneau non confirmé.');
   if(!verified.pinned)await channel.messages.fetch(messageId).then(m=>m.pin()).catch(()=>{});
   if(!lastSuccess)console.log('DAYZ STATUS V2 publié et vérifié dans '+channel.id+' / '+messageId+' ; serveurs='+visible.map(r=>String(r.s.map||r.s.name)+':'+r.status+' joueurs='+String(r.players)+'/'+String(r.slots)+' ping='+String(r.ping)).join(',')+' ; ping_mesure='+visible.filter(r=>r.ping!==null).length+' ; restart_disponible='+visible.filter(r=>r.canRestart).length);
   lastSuccess=Date.now();
