@@ -71,7 +71,7 @@ function start({client,loadDb,saveDb}){let busy=false;
    }
    await require('./rss-dayz').pollPlayerFeeds({loadDb,saveDb});
    await deliver({client,loadDb,saveDb});
-  }catch(e){console.warn('Fast RSS player feed unavailable:',e.code||e.name||'error');}
+  }catch(e){console.error('Fast RSS player feed unavailable:',e?.stack||e?.message||String(e));}
   finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1705)').catch(()=>{});conn.release();}playerBusy=false;}
  }
  const playerTimer=setInterval(playerTick,1000);playerTimer.unref();
