@@ -12,7 +12,7 @@ import ModuleEditor from '../../components/ModuleEditor';
 import Shell from '../../components/Shell';
 import { publicShop, publicDayzScope } from '../../lib/public-shop';
 import {activeGuild} from '../../lib/dashboard-auth';
-import {session} from '../../lib/mod-auth';
+import {session,discord} from '../../lib/mod-auth';
 import staffAccess from '../../lib/admin-shop.cjs';
 export const dynamic='force-dynamic';
 
@@ -32,7 +32,7 @@ export default async function Shop({searchParams}) {
   const [shops,selection]=await Promise.all([publicShop(id),publicDayzScope(id)]);
   const db=admin?await readDb():null;
   let staffVisible=false;
-  if(/^\d{15,22}$/.test(id||'')){try{const auth=await session();const response=await fetch('https://discord.com/api/v10/users/@me/guilds/'+id+'/member',{headers:{Authorization:'Bearer '+auth.token},cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const member=await response.json();staffVisible=Boolean(staffAccess.accessRole(await appStore.read(dbPath()),id,member.roles));}else console.warn('STAFF SHOP membership HTTP '+response.status);}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
+  if(/^\d{15,22}$/.test(id||'')){try{const auth=await session();const member=await discord('/users/@me/guilds/'+id+'/member',auth.token);staffVisible=Boolean(staffAccess.accessRole(await appStore.read(dbPath()),id,member.roles));}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
 
   const servers=admin?[...new Map([
     ...(db.guilds?.[id]?.servers||[]), ...(db.connectedServers||[]).filter(server=>server.guildId===id)
