@@ -8,10 +8,18 @@ const imageUrl=cls=>cls?'https://dayz.zipang.games/thumbs/items/'+encodeURICompo
 const sourceUrl=cls=>cls?'https://dayz.zipang.games/fr/items/'+encodeURIComponent(cls)+'/':null;
 const formatPrice=n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
 function mapName(s){return scope.mapName(s?.map)||null;}
+// A staff-entered price that differs from the catalogue proposal is an explicit
+// price configuration. Never infer approval from a default/proposed price alone.
+function pricePending(item){
+ if(item.cmdPricePending!==true)return false;
+ if(item.cmdPriceApprovedAt||item.cmdPriceValidated===true)return false;
+ const group=source.groups.find(g=>g.sku===item.cmdSku);
+ return !(item.cmdCatalog===true&&group&&Number.isSafeInteger(item.price)&&item.price>=0&&item.price!==group.price);
+}
 function ready(db,g,s,item){
  if(s&&!scope.allowedServer(db,g,s))return {ok:false,reason:'Plateforme ou carte non sélectionnée pour ce Discord'};
- if(item.cmdVehicle){if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};if(!s||s.guildId!==g||item.serverId!==s.id||scope.mapKey(item.map)!==scope.mapKey(s.map)||item.deliveryMode!=='dayz_vehicle_ce')return {ok:false,reason:'Serveur du véhicule non confirmé'};return require('./vehicle-ce.cjs').readiness(db,s,item);}
- if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};
+ if(item.cmdVehicle){if(pricePending(item))return {ok:false,reason:'Prix proposé à valider par le staff'};if(!s||s.guildId!==g||item.serverId!==s.id||scope.mapKey(item.map)!==scope.mapKey(s.map)||item.deliveryMode!=='dayz_vehicle_ce')return {ok:false,reason:'Serveur du véhicule non confirmé'};return require('./vehicle-ce.cjs').readiness(db,s,item);}
+ if(pricePending(item))return {ok:false,reason:'Prix proposé à valider par le staff'};
  if(item.deliveryMode!=='dayz_restart')return {ok:false,reason:'Mode de livraison à vérifier'};
  if(!item.className)return {ok:false,reason:'Classe exacte à confirmer'};
  if(!s||s.guildId!==g||s.enabled===false||s.shopEnabled===false||!['dayz_ps','dayz_xbox','dayz_pc'].includes(s.game)||!mapName(s))return {ok:false,reason:'Serveur indisponible'};
@@ -34,6 +42,9 @@ function sync(db,g,servers){
  let changed=false,added=0,active=0,total=0;
  for(const s of servers){if(!scope.allowedServer(db,g,s))continue;for(const row of rowsFor(g,s)){
  total++;const current=existing.get(row.id);
+ if(current?.cmdCatalog&&current.cmdPricePending===true&&!pricePending(current)){
+  current.cmdPricePending=false;current.cmdPriceValidated=true;changed=true;
+ }
  if(current?.cmdCatalog&&row.cmdVehicle&&!current.cmdVehicle){Object.assign(current,{cmdVehicle:true,category:'Véhicules',deliveryMode:'dayz_vehicle_ce',vehicleLifetimeHours:168,vehicleRestockSeconds:300,vehicleRespawn:true,eventMaps:row.eventMaps,enabled:false,cmdCatalogReady:false});changed=true;}
  const status=ready(db,g,s,current||row);
  if(status.ok)active++;
