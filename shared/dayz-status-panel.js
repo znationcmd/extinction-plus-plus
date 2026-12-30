@@ -76,15 +76,32 @@ function query(s){
   sock.connect(ep.port,ep.ip,()=>{first=performance.now();sock.send(req,err=>{if(err)finish(null);});});
  });
 }
+function queryPlayers(s){
+ const ep=endpoint(s);if(!ep)return Promise.resolve(null);
+ return new Promise(resolve=>{
+ const sock=dgram.createSocket('udp4');let done=false,challenge=false;
+ const finish=v=>{if(done)return;done=true;clearTimeout(timeout);try{sock.close();}catch{}resolve(v);};
+ const timeout=setTimeout(()=>finish(null),2500);
+ const req=Buffer.from([255,255,255,255,0x55,255,255,255,255]);
+ sock.on('error',()=>finish(null));
+ sock.on('message',buf=>{
+ if(buf.length>=9&&buf.readInt32LE(0)===-1&&buf[4]===0x41&&!challenge){challenge=true;buf.copy(req,5,5,9);sock.send(req,e=>{if(e)finish(null);});return;}
+ if(buf.length<6||buf.readInt32LE(0)!==-1||buf[4]!==0x44)return;
+ let off=6,named=0;for(let i=0;i<buf[5];i++){if(off>=buf.length)return finish(null);off++;const end=buf.indexOf(0,off);if(end<0||end+9>buf.length)return finish(null);if(end>off)named++;off=end+9;}finish({count:buf[5],named});
+ });
+ sock.connect(ep.port,ep.ip,()=>sock.send(req,e=>{if(e)finish(null);}));
+ });
+}
 async function inspect(db,s,deps={}){
  const service=deps.panel||panel, probe=deps.query||query;
- const [api,udp]=await Promise.all([
+ const [api,udp,roster]=await Promise.all([
   service.configured(s)?service.status(db,s).catch(()=>null):Promise.resolve(null),
-  probe(s).catch(()=>null)
+  probe(s).catch(()=>null),queryPlayers(s).catch(()=>null)
  ]);
+ console.log('RSS A2S PLAYER '+targets.target(s)?.key+' '+JSON.stringify(roster)+' info='+String(udp?.players)+' api='+String(api?.players));
  const state=normalizeStatus(api?.status);
  const up=state==='unknown'&&udp?'online':state;
- const players=up==='offline'||up==='transition'?null:(validInt(api?.players)??validInt(udp?.players));
+ const players=up==='offline'||up==='transition'?null:(validInt(udp?.players)??validInt(api?.players));
  const slots=validInt(api?.slots)||validInt(udp?.slots)||validInt(s.slots)||null;
  return {s,status:up,players,slots,ping:validInt(udp?.ping,60000),canRestart:service.configured(s)&&Boolean(api),source:api?'panel':udp?'query':'unavailable'};
 }
@@ -98,17 +115,17 @@ function visibleRows(rows){
 }
 function payload(rows){
  const names={online:'🟢 En ligne',offline:'🔴 Hors ligne',transition:'🟠 En cours',unknown:'⚪ Non vérifié'};
- const parts=[{type:10,content:'# CMD EXTINCTION\n## ÉTAT DES SERVEURS DAYZ'}];
+ const parts=[{type:10,content:'## ☣️ CMD EXTINCTION\n-# ÉTAT DES SERVEURS DAYZ · PLAYSTATION'}];
  for(const r of rows.slice(0,2)){
   const player=r.players===null?'—':r.players+(r.slots!==null?' / '+r.slots:'');
   const ping=r.ping===null?'Indisponible':r.ping+' ms';
   const map=targets.target(r.s)?.key||String(r.s.map||'DayZ');
-  parts.push({type:14,divider:true,spacing:1},{type:10,content:'## '+map.toUpperCase()+' — PLAYSTATION\n'+names[r.status]+'\n👥 Joueurs : **'+player+'**\n📶 Ping : **'+ping+'**'});
+  parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**'});
   parts.push({type:1,components:[{type:2,style:4,label:'Redémarrer',emoji:{name:'🔄'},custom_id:PREFIX+'restart:'+String(r.s.id),disabled:!r.canRestart}]});
  }
  if(!rows.length)parts.push({type:10,content:'Aucun des deux serveurs PlayStation n’est actuellement lié.'});
- parts.push({type:14,divider:true,spacing:1},{type:10,content:'-# Actualisation automatique 60 s · Ping depuis le bot (A2S) · <t:'+Math.floor(Date.now()/1000)+':R>'});
- return {flags:32768,components:[{type:17,accent_color:0x26bcb7,components:parts}],allowed_mentions:{parse:[]}};
+ parts.push({type:14,divider:true,spacing:1},{type:10,content:'-# Actualisation 60 s · A2S · <t:'+Math.floor(Date.now()/1000)+':R>'});
+ return {flags:32768,components:[{type:17,accent_color:0x64748b,components:parts}],allowed_mentions:{parse:[]}};
 }
 function isStatusMessage(m,client){
  return m?.author?.id===client.user.id&&(m.embeds?.some(e=>e.title===TITLE)||JSON.stringify(m.components||[]).includes('ÉTAT DES SERVEURS DAYZ'));
