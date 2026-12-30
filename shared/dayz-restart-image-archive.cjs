@@ -28,7 +28,7 @@ async function archive(client,loadDb,saveDb){
  if(!response.ok)throw Error('Téléchargement image source impossible: '+response.status);
  const bytes=Buffer.from(await response.arrayBuffer());
  if(bytes.length>12*1024*1024)throw Error('Image source trop volumineuse');
- const image=await sharp(bytes).rotate().resize({width:900,height:500,fit:'cover',withoutEnlargement:true}).jpeg({quality:76}).toBuffer();
+ const image=await sharp(bytes).rotate().resize({width:900,height:1200,fit:'inside',withoutEnlargement:true}).jpeg({quality:76}).toBuffer();
  db.restartImageArchive={sourceMessageId:SOURCE_MESSAGE_ID,sourceChannelId:source.channelId,imageBase64:image.toString('base64'),mime:'image/jpeg',savedAt:new Date().toISOString()};
  await saveDb(db);
  const check=await loadDb();
