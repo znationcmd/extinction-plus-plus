@@ -92,7 +92,7 @@ function start({client,loadDb,saveDb}){let busy=false;
  }
  const playerTimer=setInterval(playerTick,1000);playerTimer.unref();
  // Independent A2S notification roster; ADM remains authoritative for gameplay.
- const rosterState=new Map();let rosterBusy=false;
+ const rosterState=new Map(),currentRosterReport=new Map();let rosterBusy=false;
  async function rosterTick(){
  if(rosterBusy)return;rosterBusy=true;
  try{
@@ -102,8 +102,9 @@ function start({client,loadDb,saveDb}){let busy=false;
  if(typeof query!=='function')return;
  const snapshots=await Promise.all(servers.map(async s=>({s,q:await query(s).catch(()=>null)})));
  for(const {s,q} of snapshots){
- if(!s.rssDayzFeeds?.playerChannelId||!q||!Array.isArray(q.names)||q.names.length!==q.count)continue;
- const names=q.names.filter(n=>/^[A-Za-z0-9_-]{2,32}$/.test(n)&&!/^(player|survivor|unknown|anonymous|hidden|unnamed|bot|dayz|none|player[0-9]+)$/i.test(n));
+ if(!s.rssDayzFeeds?.playerChannelId||!q||!Array.isArray(q.names)||q.names.length!==q.count){if(!currentRosterReport.has(s.id)||Date.now()-currentRosterReport.get(s.id)>30000){currentRosterReport.set(s.id,Date.now());console.log('RSS A2S roster skipped '+s.id+' feed='+Boolean(s.rssDayzFeeds?.playerChannelId)+' query='+Boolean(q));}continue;}
+ const names=q.names.map(n=>String(n).trim()).filter(n=>n.length>=2&&n.length<=120&&!/^(player|survivor|unknown|anonymous|hidden|unnamed|bot|dayz|none|player[0-9]+)$/i.test(n));
+ if(!currentRosterReport.has(s.id)||Date.now()-currentRosterReport.get(s.id)>30000){currentRosterReport.set(s.id,Date.now());console.log('RSS A2S roster probe '+s.id+' count='+q.count+' accepted='+names.length+' formats='+JSON.stringify(q.names.map(n=>({length:n.length,ascii:/^[A-Za-z0-9_-]+$/.test(n),placeholder:/^(player|survivor|unknown|anonymous|hidden|unnamed|bot|dayz|none|player[0-9]+)$/i.test(n.trim())}))));}
  const next=new Map(names.map(n=>[n.toLowerCase(),n]));
  if(next.size!==q.count)continue;
  const current=rosterState.get(s.id);
@@ -119,7 +120,7 @@ function start({client,loadDb,saveDb}){let busy=false;
  require('../dashboard/lib/faction-dayz-events.cjs').record(fresh,{...s,guildId:g},{type,player:n,playerUid:player?.uid||null,source:'a2s'},live.digest(g+':'+s.id+':a2s:'+type+':'+k+':'+now),now);
  }
  if(changes.length){await saveDb(fresh);console.log('RSS A2S roster transitions '+s.id+' count='+changes.length);}
- current.stable=next;current.pending=null;
+ current.stable=next;current.pending=null;if(changes.length)await deliver({client,loadDb,saveDb});
  }
  }catch(e){console.warn('RSS A2S roster unavailable:',e?.message||String(e));}finally{rosterBusy=false;}
  }
