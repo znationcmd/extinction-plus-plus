@@ -22,6 +22,8 @@ function empty(status){
 }
 function validCoordinates(m,x,z){return Number.isSafeInteger(x)&&Number.isSafeInteger(z)&&x>=m.xMin+1&&x<=m.xMax-1&&z>=m.yMin+1&&z<=m.yMax-1;}
 function validBatch(db,s,b){
+ if(b.shopLockTrial){const m=validServer(db,s.guildId,s),d=(db.deliveries||[]).find(d=>d.id===b.orderIds?.[0]&&d.guildId===s.guildId&&d.serverId===s.id);return !!(d&&d.staffTestPending&&b.staffGroundTest&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds.length===1&&b.ceOrder?.id===d.id&&b.ceOrder.x===d.x&&b.ceOrder.z===d.z&&validCoordinates(m,d.x,d.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(d.items)&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock'&&Number.isSafeInteger(d.items[0].quantity)&&d.items[0].quantity>=1&&d.items[0].quantity<=100);}
+
  if(isTreasure(b)){const m=validServer(db,s.guildId,s);return b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(treasureItems)&&JSON.stringify(b.ceOrder.treasureLoot)===JSON.stringify(treasureLoot);}
 
  const m=validServer(db,s.guildId,s);
@@ -63,4 +65,5 @@ function confirm(db,g,s,batchId,actor,{fullPass=false,locks=false}={}){
  Object.assign(d,{status:'delivered',reviewedAt:b.testConfirmedAt,reviewedBy:actor,reviewNote:locks?'Les 10 cadenas digitaux physiquement retrouvés après le test au sol.':fullPass?'Tous les objets du pass physiquement retrouvés par le staff après le test au sol.':'Bandage physiquement retrouvé par le staff après le test au sol.'});
  return b;
 }
-module.exports={TEST_CLASS,validServer,validCoordinates,validBatch,empty,queue,confirm,missingClasses};
+async function queueShopTrial(db,s){const g=s.guildId;if(model.active(db,s))return null;const d=(db.deliveries||[]).find(d=>d.guildId===g&&d.serverId===s.id&&d.status==='staff_test_pending'&&d.staffTestPending&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock');if(!d)return null;const m=validServer(db,g,s);if(!empty(await require('../dashboard/lib/panel-api.cjs').status(db,s)))return null;if((await missingClasses(db,s,['DigitalCodeLock'])).length)throw Error('DigitalCodeLock absent ou FTP indisponible');const b={id:crypto.randomUUID(),guildId:g,serverId:s.id,actorId:d.userId,status:'requested',staffGroundTest:true,shopLockTrial:true,testMapId:m.id,orderIds:[d.id],missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:d.id,x:d.x,z:d.z,items:d.items},createdAt:new Date().toISOString()};if(!validBatch(db,s,b))throw Error('Commande test invalide');(db.restartBatches||=[]).push(b);model.updateOrder(db,d.id,g,{status:'restart_reserved',restartBatchId:b.id});return b;}
+module.exports={queueShopTrial,TEST_CLASS,validServer,validCoordinates,validBatch,empty,queue,confirm,missingClasses};
