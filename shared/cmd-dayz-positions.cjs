@@ -17,7 +17,7 @@ async function discover(ftp,s,reported=[]){
  // Nitrado may report an old 124-byte ADM file. Compare it with the live FTP directory.
  const candidates=new Set(reported);
  if(s.logPath&&/\.adm$/i.test(s.logPath))candidates.add(s.logPath);
- const roots=s.logDirectory?[s.logDirectory]:['/'];let found=[],seen=new Set(),pending=roots.map(p=>[p,0]);
+ const roots=[...new Set([...(s.logDirectory?[s.logDirectory]:[]),'/'])];let found=[],seen=new Set(),pending=roots.map(p=>[p,0]);
  while(pending.length&&seen.size<35){
   const [dir,depth]=pending.shift();if(seen.has(dir))continue;seen.add(dir);
   let list;try{list=await ftp.list(dir)}catch{continue;}
@@ -25,22 +25,15 @@ async function discover(ftp,s,reported=[]){
    if(!f.name||f.name==='.'||f.name==='..'||f.name.includes('/')||f.name.includes('\\'))continue;
    const remote=path.join(dir,f.name);
    if(f.isFile&&/\.adm$/i.test(f.name))found.push({remote,mtime:f.modifiedAt?.getTime()||0,size:Number(f.size)||0});
-   else if(!s.logDirectory&&f.isDirectory&&depth<5&&(/dayz|logs?|config|profiles|noftp|games|server/i.test(f.name)||depth<2))pending.push([remote,depth+1]);
+   else if(f.isDirectory&&depth<5&&(/dayz|logs?|config|profiles|noftp|games|server/i.test(f.name)||depth<2))pending.push([remote,depth+1]);
   }
  }
  for(const remote of candidates){
   if(found.some(f=>f.remote===remote))continue;
   try{const size=await ftp.size(remote);if(Number.isSafeInteger(size))found.push({remote,mtime:0,size});}catch{}
  }
- const newest=Math.max(0,...found.map(f=>f.mtime));
- // Never tail a historical populated log instead of today's empty active ADM.
- // Prefer a populated ADM while the newest rotation is still an empty 124-byte stub.
- // A newly populated file immediately wins once it receives its first event.
- found.sort((a,b)=>{
-  const usable=f=>f.size>124&&f.mtime>=newest-48*3600000;
-  if(usable(a)!==usable(b))return Number(usable(b))-Number(usable(a));
-  return b.mtime-a.mtime||b.size-a.size;
- });
+ // Follow the current rotation, even when it contains only its header.
+ found.sort((a,b)=>path.basename(b.remote).localeCompare(path.basename(a.remote))||b.mtime-a.mtime||b.size-a.size);
  if(process.env.RSS_ADM_DIAG!=='0')console.log('RSS ADM discovery '+String(s.map||s.name||s.id)+' candidates='+JSON.stringify(found.slice(0,8).map(f=>({path:f.remote,size:f.size,modified:f.mtime?new Date(f.mtime).toISOString():null})))+' selected='+(found[0]?.remote||'none'));
  return found[0]?.remote;
 }
@@ -89,9 +82,11 @@ async function scan(db,s,g,previous,dep={}){
     }
    }catch(error){console.warn('RSS ADM rotation recovery skipped: '+(error?.message||String(error)));}
   }
-  // Never import historical positions as fresh. On first read, reset, rotation or long outage, tail from EOF.
-  if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString()};
-  const next={...previous,status:'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;if(dep.onLines)await dep.onLines(split.lines,file,previous.offset);ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
+  // On a normal rotation consume the new file from its beginning, not EOF.
+  if(previous?.file&&previous.file!==file&&path.basename(file)>path.basename(previous.file.replace(/^api:/,''))&&now-Date.parse(previous.checkedAt)<120000&&size<=2*1024*1024&&dep.onLines){const buf=size?await files.download(ftp,file,0,2*1024*1024):Buffer.alloc(0);const split=live.split(buf,'');if(split.lines.length)await dep.onLines(split.lines,file,0);return {status:size<=124?'waiting_events':'reading',file,offset:buf.length,carry:split.carry,players:ingest({},split.lines.map(l=>live.parse(l)),now),checkedAt:new Date().toISOString(),reportedAdm:reported.length>0};}
+  // Never import historical positions as fresh on first read or long outage.
+  if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:size<=124?'waiting_events':'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString(),reportedAdm:reported.length>0};
+  const next={...previous,status:size<=124?'waiting_events':'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;if(dep.onLines)await dep.onLines(split.lines,file,previous.offset);ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
  }catch(error){console.error('RSS ADM FTP scan '+String(s.map||s.name||s.id)+' failed: '+(error?.message||String(error)));if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'unavailable',checkedAt:new Date().toISOString(),players:{}}}finally{try{ftp?.close()}catch{}}
 }
 async function poll(db,save){const g=String(process.env.GUILD_ID||'');if(!g)return;const servers=(db.guilds?.[g]?.servers||[]).filter(s=>s.game==='dayz_ps'&&s.enabled!==false&&target(s));if(!servers.length)return;const original=db.cmdDayzPositionFeeds||{};const rows=await Promise.all(servers.map(async s=>[key(g,s),await scan(db,s,g,original[key(g,s)])]));db.cmdDayzPositionFeeds||={};for(const [k,v]of rows)db.cmdDayzPositionFeeds[k]=v;await save(db);}
