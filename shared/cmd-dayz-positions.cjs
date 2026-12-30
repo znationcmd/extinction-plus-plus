@@ -32,7 +32,7 @@ async function discover(ftp,s,reported=[]){
   if(found.some(f=>f.remote===remote))continue;
   try{const size=await ftp.size(remote);if(Number.isSafeInteger(size))found.push({remote,mtime:0,size});}catch{}
  }
- found.sort((a,b)=>Number(b.mtime>0)-Number(a.mtime>0)||b.mtime-a.mtime||Number(b.size>124)-Number(a.size>124)||b.size-a.size);
+ found.sort((a,b)=>Number(b.size>124)-Number(a.size>124)||Number(b.mtime>0)-Number(a.mtime>0)||b.mtime-a.mtime||b.size-a.size);
  if(process.env.RSS_ADM_DIAG!=='0')console.log('RSS ADM discovery '+String(s.map||s.name||s.id)+' candidates='+JSON.stringify(found.slice(0,8).map(f=>({path:f.remote,size:f.size,modified:f.mtime?new Date(f.mtime).toISOString():null})))+' selected='+(found[0]?.remote||'none'));
  return found[0]?.remote;
 }
@@ -65,6 +65,7 @@ async function scan(db,s,g,previous,dep={}){
  let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
+  if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return result;}
   // Never import historical positions as fresh. On first read, reset, rotation or long outage, tail from EOF.
   if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString()};
   const next={...previous,status:'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;if(dep.onLines)await dep.onLines(split.lines,file,previous.offset);ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
