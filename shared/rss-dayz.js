@@ -66,7 +66,7 @@ async function pollPlayerFeeds({loadDb,saveDb}){
    const state={...next};delete state.players;
    assign(db,g,s.id,{rssFastLogState:state});
    await saveDb(db);
-  }catch(e){console.warn('RSS player feed '+pos.target(s).key+' failed: '+String(e.message||e.code||e.name||'error').slice(0,240));}
+  }catch(e){console.error('RSS player feed '+pos.target(s).key+' failed:',e?.stack||e?.message||String(e));}
  }
 }
 module.exports={targetServers,settingsInfo,handle,poll,pollPlayerFeeds,privatePerms,CHANNELS};
