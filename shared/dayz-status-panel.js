@@ -166,10 +166,17 @@ async function publish(client,loadDb){
   const data=payload(visible);const files=[];data.attachments=[];
   const parts=data.components[0].components;
   try{
-   const source=await channel.messages.fetch('1587902435567870004');
-   const url=source.attachments.find(a=>a.contentType?.startsWith('image/'))?.url||source.embeds.find(e=>e.image?.url)?.image?.url;
-   if(url){for(let i=1;i<parts.length;i++){const part=parts[i];if(part.type===10&&part.content.includes('joueurs')&&part.content.includes('📶'))parts[i]={type:9,components:[part],accessory:{type:11,media:{url}}};}}
-  }catch(e){console.warn('DAYZ STATUS LOGO '+String(e.code||e.message));}
+   const pool=await jobs.ready();
+   await pool.query('CREATE TABLE IF NOT EXISTS cmd_artwork_archive (source_id text PRIMARY KEY, channel_id text NOT NULL, mime text NOT NULL, image bytea NOT NULL)');
+   const sources={...require('./rss-artwork-archive.cjs').SOURCES,[CHANNEL]:'1587902435567870004','1517230501360963676':'1587813655989457029'};
+   for(const [cid,mid] of Object.entries(sources)){
+    try{
+     let entry=(await pool.query('SELECT mime,image FROM cmd_artwork_archive WHERE source_id=$1',[mid])).rows[0];
+     if(!entry){const c=cid===CHANNEL?channel:await client.channels.fetch(cid);if(c.guildId!==channel.guildId)continue;const m=await c.messages.fetch(mid);const att=m.attachments.find(a=>a.contentType?.startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(a.name||''));const url=att?.url||m.embeds.find(e=>e.image?.url)?.image?.url;if(!url)continue;const res=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error('HTTP '+res.status);const image=Buffer.from(await res.arrayBuffer());if(!image.length||image.length>12*1024*1024)throw Error('image size');const meta=await require('sharp')(image).metadata();const mime='image/'+meta.format;await pool.query('INSERT INTO cmd_artwork_archive(source_id,channel_id,mime,image) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[mid,cid,mime,image]);entry=(await pool.query('SELECT mime,image FROM cmd_artwork_archive WHERE source_id=$1',[mid])).rows[0];console.log('DAYZ ARTWORK ARCHIVED '+mid+' bytes='+entry.image.length);}
+     if(cid===CHANNEL&&entry){const name='dayz-logo.'+entry.mime.split('/')[1];data.attachments.push({id:files.length,filename:name});files.push({name,data:entry.image});for(let i=1;i<parts.length;i++){const part=parts[i];if(part.type===10&&part.content.includes('joueurs')&&part.content.includes('📶'))parts[i]={type:9,components:[part],accessory:{type:11,media:{url:'attachment://'+name}}};}}
+    }catch(e){console.warn('DAYZ ARTWORK '+mid+' '+String(e.code||e.message));}
+   }
+  }catch(e){console.warn('DAYZ ARTWORK DB '+String(e.code||e.message));}
 
   for(let i=0;i<Math.min(2,visible.length);i++){try{
    const name='dayz-'+(targets.target(visible[i].s)?.key||i)+'.png';
