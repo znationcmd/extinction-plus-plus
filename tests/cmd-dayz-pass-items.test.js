@@ -14,3 +14,17 @@ test('real rewards gated by verified last position, map and one reservation per 
  assert.equal(db.deliveries.length,1);
  }finally{if(old===undefined)delete process.env.GUILD_ID;else process.env.GUILD_ID=old;}
 });
+
+test('multiple unlocked items share a single CE batch, using the newest verified position just before restart',()=>{
+ const old=process.env.GUILD_ID;process.env.GUILD_ID=gid;try{
+ const s={...server,restartCEValidated:true,restartClasses:['BandageDressing','WaterBottle']};
+ const db={guilds:{[gid]:{servers:[s],progress:{[uid]:{cmdDayzPasses:{'cmd-dayz-sakhal-1':{claimed:[10,20]}}}}}},playerLinks:[{guildId:gid,serverId:'s',userId:uid,uid:'verified',verified:true}],maps:[{id:'m',guildId:gid,serverId:'s',game:'dayz_ps',worldCoordinates:true,xMin:0,xMax:100,yMin:0,yMax:100}],cmdDayzPositionFeeds:{[gid+':s']:{status:'reading',checkedAt:new Date(now-1000).toISOString(),players:{verified:{x:12,y:3,z:45,at:now-1000}}}}};
+ assert.deepEqual(pass.claim(db,gid,uid,'sakhal',now),{queued:2,pending:0,already:0});
+ assert.equal(db.deliveries[0].cartId,db.deliveries[1].cartId);
+ db.cmdDayzPositionFeeds[gid+':s']={status:'reading',checkedAt:new Date(now).toISOString(),players:{verified:{x:51,y:6,z:64,at:now}}};
+ const batch=require('../dashboard/lib/restart-shop.cjs').begin(db,s,'staff');
+ assert.equal(batch.orderIds.length,2);
+ assert.deepEqual([batch.ceOrder.x,batch.ceOrder.z],[51,64]);
+ assert.deepEqual(batch.ceOrder.items,[{className:'BandageDressing',quantity:2},{className:'WaterBottle',quantity:1}]);
+ }finally{if(old===undefined)delete process.env.GUILD_ID;else process.env.GUILD_ID=old;}
+});

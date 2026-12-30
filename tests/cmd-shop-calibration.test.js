@@ -36,3 +36,22 @@ test('migrates only the bot-created legacy Chernarus-default link',()=>{
  db.maps[0].sourceUrl='https://example.org/staff-map';
  assert.equal(cal.prepare(db,'g',s,meta).status,'staff_map_preserved');
 });
+
+test('all pass items are tested together, missing class stops preparation, only confirmation activates them',async()=>{
+ for(const key of ['sakhal','nasdara']){
+  const {db,s}=fixture(key);cal.prepare(db,'g',s,meta);
+  const items=require('../dashboard/lib/cmd-dayz-pass-items.cjs').testItems();
+  assert.equal(items.length,10);
+  const opts={fullPass:true,panelStatus:async()=>({status:'running',players:0}),verifyClass:async()=>true};
+  await assert.rejects(ground.queue(db,'g',s,'admin',3000,4000,{...opts,verifyClass:async(d,s,c)=>c!=='BandageDressing'}),/BandageDressing/);
+  assert.equal(db.restartBatches,undefined);
+  const b=await ground.queue(db,'g',s,'admin',3000,4000,opts);
+  assert.equal(b.staffPassTest,true);assert.equal(b.ceOrder.items.length,10);
+  assert.equal(ground.validBatch(db,s,b),true);assert.equal(s.restartShopEnabled,false);
+  b.status='complete';db.deliveries[0].status='restart_spawn_unverified';
+  assert.throws(()=>ground.confirm(db,'g',s,b.id,'admin'),/complet/);
+  ground.confirm(db,'g',s,b.id,'admin',{fullPass:true});
+  assert.deepEqual(s.restartClasses,items.map(i=>i.className));
+  assert.deepEqual(db.connectedServers[0].restartClasses,s.restartClasses);assert.equal(s.restartShopEnabled,true);
+ }
+});

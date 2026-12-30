@@ -672,23 +672,27 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         const d=v.confirmTest(db,g,interaction.options.getString('reference',true),u,{persisted:interaction.options.getBoolean('persistance',true),respawned:interaction.options.getBoolean('respawn',true)});
         await saveDb(db);return interaction.reply('Test physique enregistré. Le véhicule de test sera désactivé au prochain redémarrage du bot. La vente de cette classe sur ce serveur pourra alors être activée.');
       }
-      if (sub === 'test-sol' || sub === 'valider-sol') {
+      if (['test-sol','valider-sol','test-pass','valider-pass'].includes(sub)) {
         if(!isAdmin(interaction)||interaction.guildId!==String(process.env.GUILD_ID||''))throw Error('Réservé aux administrateurs CMD EXTINCTION.');
         const g=interaction.guildId, targetKey=interaction.options.getString('serveur',true);
         const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key===targetKey);
         if(!s)throw Error('Serveur CMD introuvable.');
         const test=require('./shared/cmd-shop-ground-test.cjs'),server={...s,guildId:g};
-        if(sub==='test-sol'){
+        const fullPass=sub==='test-pass'||sub==='valider-pass';
+        if(!interaction.deferred)await interaction.deferReply({ephemeral:true});
+        if(sub==='test-sol'||sub==='test-pass'){
           if(interaction.options.getBoolean('redemarrages',true)!==true)throw Error('Confirme les deux redémarrages avant de lancer ce test.');
-          const b=await test.queue(db,g,server,interaction.user.id,interaction.options.getInteger('x',true),interaction.options.getInteger('z',true));
+          let x=interaction.options.getInteger('x'),z=interaction.options.getInteger('z');
+          if(fullPass&&x==null&&z==null){const p=require('./dashboard/lib/dayz-positions.cjs').latest(db,g,server,interaction.user.id);x=Math.round(p.x);z=Math.round(p.z);}
+          const b=await test.queue(db,g,server,interaction.user.id,x,z,{fullPass});
           await saveDb(db);
-          return interaction.reply('Test gratuit réservé. Référence : '+b.id+' — deux redémarrages sur serveur vide, ne te reconnecte pas avant la fin du nettoyage. Une fois le lot terminé, retrouve le bandage en jeu puis /shop valider-sol. Aucun débit.');
+          return interaction.editReply('Test gratuit réservé. Référence : '+b.id+' — deux redémarrages sur serveur vide, ne te reconnecte pas avant la fin du nettoyage. Point X '+x+' / Z '+z+'. Retrouve '+(fullPass?'TOUS les objets : '+b.ceOrder.items.map(i=>i.className).join(', ')+' puis /shop valider-pass.':'le bandage en jeu puis /shop valider-sol.')+' Aucun débit.');
         }
-        if(interaction.options.getBoolean('bandage-retrouve',true)!==true)throw Error('Confirmation physique du bandage requise.');
-        const b=test.confirm(db,g,server,interaction.options.getString('reference',true),interaction.user.id);
+        if(interaction.options.getBoolean(fullPass?'objets-retrouves':'bandage-retrouve',true)!==true)throw Error('Confirmation physique de tous les objets du lot requise.');
+        const b=test.confirm(db,g,server,interaction.options.getString('reference',true),interaction.user.id,{fullPass});
         const status=catalog.sync(db,g,require('./shared/rss-dayz').targetServers(db,g).map(s=>({...s,guildId:g})));
         await saveDb(db);
-        return interaction.reply('Livraison au sol validée : '+targetKey+' · '+status.ready+' articles prêts sur les serveurs CMD. Seules les classes testées sont activées. Référence : '+b.id);
+        return interaction.editReply('Livraison au sol validée : '+targetKey+' · '+status.ready+' articles prêts sur les serveurs CMD. Seules les classes testées sont activées. Référence : '+b.id);
       }
       if (sub === 'create') {
         if (!isAdmin(interaction)) return interaction.reply({ ephemeral:true, content:'❌ Admin uniquement.' });

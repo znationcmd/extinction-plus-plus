@@ -33,6 +33,8 @@ function begin(db,s,actorId){
  validate(s);if(!s.restartShopEnabled)throw new Error('Livraison au redémarrage non activée.');
  const queued=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued');
  if(!queued.length)return null;
+ // A pass order follows the last verified position on the same server until its batch is reserved.
+ for(const d of queued.filter(d=>d.passCycle&&d.playerUid)){try{const p=require('./dayz-positions.cjs').choose(db,s.guildId,s,d.userId,{});if(p.playerUid!==d.playerUid||Date.parse(p.positionAt)<=Date.parse(d.positionAt||0))continue;const checked=prepare(db,s,{kitItems:JSON.stringify(d.items)},p);Object.assign(d,{x:checked.x,y:checked.y,z:checked.z,positionAt:p.positionAt,positionMode:p.positionMode});}catch{/* Retain the last verified reservation, never guess a spawn point. */}}
  const first=queued[0],ground=first.y==null,limit=ground?100:500;
  const eligible=ground?(first.cartId?queued.filter(d=>d.y==null&&d.cartId===first.cartId&&d.userId===first.userId&&d.x===first.x&&d.z===first.z):[first]):queued.filter(d=>d.y!=null);
  const orders=[];let total=0;
