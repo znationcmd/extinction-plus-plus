@@ -46,17 +46,18 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
  for(const file of candidates.slice(0,6)){try{
  const signed=await api.request('/services/'+service+'/gameservers/file_server/download?file='+encodeURIComponent(file),{signal:AbortSignal.timeout(8000)});
  const url=safeDownloadUrl(signed.data?.token?.url||signed.data?.url);if(!url)continue;
- const fresh=previous?.file==='api:'+file&&now-Date.parse(previous.checkedAt)<=120000&&Number.isSafeInteger(previous.offset)&&previous.offset>=0;
+ const fresh=previous?.file==='api:'+file&&Number.isSafeInteger(previous.offset)&&previous.offset>=0;
+ const rotated=previous?.file?.startsWith('api:')&&path.basename(file)>path.basename(previous.file)&&now-Date.parse(previous.checkedAt)<120000;
  const start=fresh?previous.offset:0;
- const r=await fetch(url,{headers:{Range:fresh?'bytes='+start+'-':'bytes=0-0'},redirect:'error',signal:AbortSignal.timeout(12000)});
+ const r=await fetch(url,{headers:{Range:fresh||rotated?'bytes='+start+'-':'bytes=0-0'},redirect:'error',signal:AbortSignal.timeout(12000)});
  console.log('RSS API ADM '+target(s).key+' file='+file+' HTTP='+r.status+' range='+String(r.headers.get('content-range'))+' length='+String(r.headers.get('content-length'))+' cursor='+start); const checkedAt=new Date().toISOString(),reset=offset=>({status:'reading',file:'api:'+file,offset,carry:'',players:{},checkedAt,reportedAdm:true});
  if(r.status===416){const size=Number(r.headers.get('content-range')?.match(/\*\/(\d+)$/)?.[1]);await r.body?.cancel();if(Number.isSafeInteger(size)){if(fresh&&size===start)return {...previous,status:'reading',checkedAt,reportedAdm:true,players:ingest({...previous.players},[],now)};return reset(size);}continue;}
  if(!r.ok){await r.body?.cancel();continue;}
  const range=r.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);const size=Number(range?.[3]||r.headers.get('content-length'));if(!Number.isSafeInteger(size)||size<0){await r.body?.cancel();continue;}
- if(!fresh||size<start||size-start>2*1024*1024){await r.body?.cancel();return reset(size);}
+ if((!fresh&&!rotated)||size<start||size-start>2*1024*1024){await r.body?.cancel();return reset(size);}
  if(start===size){await r.body?.cancel();return {...previous,status:'reading',checkedAt,reportedAdm:true,players:ingest({...previous.players},[],now)};}
- if(r.status===206&&Number(range?.[1])===start){const buf=await rangeBody(r);const split=live.split(buf,previous.carry||'');if(onLines)await onLines(split.lines,'api:'+file,start);return {...previous,status:'reading',offset:start+buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
- if(r.status===200&&size<=2*1024*1024){const buf=await rangeBody(r);const split=live.split(buf.subarray(start),previous.carry||'');if(onLines)await onLines(split.lines,'api:'+file,start);return {...previous,status:'reading',offset:buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
+ if(r.status===206&&Number(range?.[1])===start){const buf=await rangeBody(r);const split=live.split(buf,(rotated?'':previous.carry)||'');if(onLines)await onLines(split.lines,'api:'+file,start);return {...previous,file:'api:'+file,status:'reading',offset:start+buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
+ if(r.status===200&&size<=2*1024*1024){const buf=await rangeBody(r);const split=live.split(buf.subarray(start),(rotated?'':previous.carry)||'');if(onLines)await onLines(split.lines,'api:'+file,start);return {...previous,file:'api:'+file,status:'reading',offset:buf.length,carry:split.carry,players:ingest({...previous.players},split.lines.map(l=>live.parse(l)),now),checkedAt,reportedAdm:true};}
  await r.body?.cancel();return reset(size);
  }catch{}}
  return null;
@@ -64,6 +65,7 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
 async function scan(db,s,g,previous,dep={}){
  const files=dep.files||require('./game-files'),live=dep.live||require('../dashboard/lib/live-events.cjs'),now=Date.now();let ftp;
  let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
+ if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
   if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
