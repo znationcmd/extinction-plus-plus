@@ -609,6 +609,24 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
     if (interaction.commandName === 'shop'||catalogBuy) {
       const cfg = getGuild(db, interaction.guildId, interaction.guild.name);
       const sub = catalogBuy?'buy':interaction.options.getSubcommand();
+      if (sub === 'test-sol' || sub === 'valider-sol') {
+        if(!isAdmin(interaction)||interaction.guildId!==String(process.env.GUILD_ID||''))throw Error('Réservé aux administrateurs CMD EXTINCTION.');
+        const g=interaction.guildId, targetKey=interaction.options.getString('serveur',true);
+        const s=require('./shared/rss-dayz').targetServers(db,g).find(s=>require('./shared/cmd-dayz-positions.cjs').target(s)?.key===targetKey);
+        if(!s)throw Error('Serveur CMD introuvable.');
+        const test=require('./shared/cmd-shop-ground-test.cjs'),server={...s,guildId:g};
+        if(sub==='test-sol'){
+          if(interaction.options.getBoolean('redemarrages',true)!==true)throw Error('Confirme les deux redémarrages avant de lancer ce test.');
+          const b=await test.queue(db,g,server,interaction.user.id,interaction.options.getInteger('x',true),interaction.options.getInteger('z',true));
+          await saveDb(db);
+          return interaction.reply('Test gratuit réservé. Référence : '+b.id+' — deux redémarrages sur serveur vide, ne te reconnecte pas avant la fin du nettoyage. Une fois le lot terminé, retrouve le bandage en jeu puis /shop valider-sol. Aucun débit.');
+        }
+        if(interaction.options.getBoolean('bandage-retrouve',true)!==true)throw Error('Confirmation physique du bandage requise.');
+        const b=test.confirm(db,g,server,interaction.options.getString('reference',true),interaction.user.id);
+        const status=catalog.sync(db,g,require('./shared/rss-dayz').targetServers(db,g).map(s=>({...s,guildId:g})));
+        await saveDb(db);
+        return interaction.reply('Livraison au sol validée : '+targetKey+' · '+status.ready+' articles prêts sur les serveurs CMD. Seules les classes testées sont activées. Référence : '+b.id);
+      }
       if (sub === 'create') {
         if (!isAdmin(interaction)) return interaction.reply({ ephemeral:true, content:'❌ Admin uniquement.' });
         const item = {
@@ -713,7 +731,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           await saveDb(current);
           return interaction.reply({ephemeral:true,content:error?`⚠️ Commande ${idOrder} : livraison à vérifier par le staff avant toute nouvelle tentative. Paiement conservé pour éviter une double livraison.`:`✅ Banque débitée. Commande ARK acquittée pour **${item.name}**. Vérifie l’inventaire en jeu.`});
         }
-        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude Y ${purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
+        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude ${purchase.y==null?'automatique au sol':'Y '+purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
         if(['bridge','bridge_restart'].includes(item.deliveryMode))return interaction.reply({ephemeral:true,content:`Achat ${idOrder} enregistré. Livraison en attente de l’adaptateur du jeu ; consulte son état dans Livraisons.`});
         await sendLog(interaction,`🛒 Commande ${idOrder} — <@${interaction.user.id}> — ${item.name} — livraison manuelle sur ${item.server}`);
         return interaction.reply({ephemeral:true,content:`✅ Achat enregistré et banque débitée : **${item.name}**. Livraison par le staff en attente. Référence : ${idOrder}`});

@@ -5,6 +5,7 @@ const files=require('./game-files');
 const panel=require('../dashboard/lib/panel-api.cjs');
 const servers=require('./rcon-tools');
 const ce=require('./ce-shop-ftp');
+const groundTest=require('./cmd-shop-ground-test.cjs');
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
@@ -31,10 +32,10 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
   try{
    if(!s)throw new Error('Serveur absent.');
    if(['sending_stop','writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
-   const status=(await (deps.status||panel.status)(db,s)).status;
+   const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
-    if(b.ceOrder){if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
+    if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
@@ -52,11 +53,11 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    }else if(b.status==='loading'){
     if(!running(status))throw new Error('Serveur interrompu avant le nettoyage.');
     if(now-b.startedObservedAt<b.bootSeconds*1000)continue;
-    if(b.ceOrder){b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
+    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }
-  }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error='Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_queued'});await saveDb(db);continue;}b.status='uncertain';b.error='Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
+  }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error='Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:b.staffGroundTest?'cancelled':'restart_queued'});await saveDb(db);continue;}b.status='uncertain';b.error='Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
  }
 }
 async function power({db,server,action,actorId,saveDb,fetcher}){

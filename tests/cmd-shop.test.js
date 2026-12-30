@@ -3,7 +3,7 @@ const cat=require('../dashboard/lib/cmd-shop.cjs');
 const g='guild',s={id:'s',guildId:g,game:'dayz_ps',map:'Sakhal',name:'Sakhal'},n={...s,id:'n',map:'Nasdara',name:'Nasdara'};
 function db(){return {guilds:{[g]:{shop:[{id:'legacy',name:'Existant',price:12,enabled:true}],servers:[{...s},{...n}]}},maps:[]};}
 test('prix, lots, classes et variations issus du catalogue',()=>{
- assert.equal(cat.source.groups.length,352);assert.equal(cat.rowsFor(g,s).length,823);
+ assert.equal(cat.source.groups.length,354);assert.equal(cat.rowsFor(g,s).length,825);
  const rows=cat.rowsFor(g,s),find=name=>rows.find(x=>x.groupName===name);
  assert.equal(find('Rondin de bois').price,10000);assert.equal(find('Planches (x10)').quantity,10);
  assert.equal(find('Tôles (x10)').quantity,10);assert.equal(find('Tétracycline').price,200);
@@ -14,9 +14,9 @@ test('prix, lots, classes et variations issus du catalogue',()=>{
  assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
 });
 test('import par carte sans doublon et sans écraser un article existant',()=>{
- const d=db(),first=cat.sync(d,g,[s,n]);assert.equal(first.added,1646);assert.equal(first.ready,0);
+ const d=db(),first=cat.sync(d,g,[s,n]);assert.equal(first.added,1650);assert.equal(first.ready,0);
  assert.equal(d.guilds[g].shop[0].price,12);assert.equal(d.guilds[g].shop.filter(x=>x.cmdCatalog&&x.enabled).length,0);
- assert.equal(cat.sync(d,g,[s,n]).changed,false);assert.equal(d.guilds[g].shop.length,1647);
+ assert.equal(cat.sync(d,g,[s,n]).changed,false);assert.equal(d.guilds[g].shop.length,1651);
  const a=d.guilds[g].shop.find(x=>x.cmdCatalog&&x.map==='Sakhal'),b=d.guilds[g].shop.find(x=>x.cmdSku===a.cmdSku&&x.map==='Nasdara');
  assert.notEqual(a.id,b.id);assert.equal(a.price,b.price);
 });

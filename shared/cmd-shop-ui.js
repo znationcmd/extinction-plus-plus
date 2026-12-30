@@ -32,7 +32,7 @@ function detail(db,g,m,c,p,id,qty=1){
  const controls=[button('cmdshop:page:'+m+':'+c+':'+p,'Retour')];
  if(state.available){controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price+':'+qty,'Confirmer · '+catalog.formatPrice(order.price),Style.Success));}if(max>1)controls.unshift(button('cmdshop:qty:'+m+':'+c+':'+p+':'+item.id,'Quantité : '+qty,Style.Primary));
  const ref=link(catalog.sourceUrl(item.className),'Image / fiche DayZ');if(ref)controls.push(ref);
- if(state.available)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir une autre position, utilise /shop buy id:'+item.id+' avec X, Y, Z.'});
+ if(state.available)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir un point, ouvre le shop web ; sur les cartes au sol validées, seuls X et Z sont nécessaires.'});
  return {embeds:[em],components:[row(...controls)],allowedMentions:{parse:[]}};
 }
 async function openQuantity(i){const [,action,m,c,p,itemId]=(i.customId||'').split(':');if(!i.guildId||action!=='qty'||!/^cmd-[a-f0-9]{18}$/.test(itemId||'')||![m,c,p].every(x=>/^\d+$/.test(x||'')))throw Error('Sélection invalide.');await i.showModal(new Modal().setCustomId('cmdshop:qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots, selon article)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;}
