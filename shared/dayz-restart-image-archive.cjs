@@ -1,6 +1,6 @@
 'use strict';
 const sharp=require('sharp');
-const SOURCE_MESSAGE_ID='1587795743362523189';
+const SOURCE_MESSAGE_ID='1587813655989457029';
 const MAX_SCAN=100;
 async function findSource(client){
  const preferred=String(process.env.RSS_RESTART_IMAGE_SOURCE_CHANNEL_ID||'1517230501360963676').trim();
