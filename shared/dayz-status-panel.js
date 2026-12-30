@@ -113,14 +113,23 @@ function visibleRows(rows){
  const verified=new Set(rows.filter(r=>r.source!=='unavailable'&&r.s.map).map(mapKey));
  return rows.filter(r=>r.source!=='unavailable'||!r.s.map||!verified.has(mapKey(r)));
 }
+const statusHistory=new Map();
+function trend(values,max){const chars='▁▂▃▄▅▆▇█';return values.map(v=>chars[Math.max(0,Math.min(7,Math.round(v/Math.max(1,max)*7)))]).join('');}
 function payload(rows){
  const names={online:'🟢 En ligne',offline:'🔴 Hors ligne',transition:'🟠 En cours',unknown:'⚪ Non vérifié'};
  const parts=[{type:10,content:'## ☣️ CMD EXTINCTION\n-# ÉTAT DES SERVEURS DAYZ · PLAYSTATION'}];
  for(const r of rows.slice(0,2)){
   const player=r.players===null?'—':r.players+(r.slots!==null?' / '+r.slots:'');
   const ping=r.ping===null?'Indisponible':r.ping+' ms';
+  const key=String(r.s.id),history=statusHistory.get(key)||[];
+  history.push({players:r.players,ping:r.ping});if(history.length>60)history.shift();statusHistory.set(key,history);
+  const counts=history.map(x=>x.players).filter(Number.isFinite),pings=history.map(x=>x.ping).filter(Number.isFinite);
+  const filled=r.players===null?0:Math.min(10,Math.round(10*r.players/Math.max(1,r.slots||10)));
+  const meter=r.players===null?'Indisponible':'▰'.repeat(filled)+'▱'.repeat(10-filled);
+  const graph='\n-# Occupation\n'+meter+'\n-# Joueurs · historique '+counts.length+' min\n`'+(trend(counts,r.slots||10)||'—')+'`\n-# Ping · historique '+pings.length+' min\n`'+(trend(pings,Math.max(1,...pings))||'—')+'`';
+
   const map=targets.target(r.s)?.key||String(r.s.map||'DayZ');
-  parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**'});
+  parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**'+graph});
   parts.push({type:1,components:[{type:2,style:4,label:'Redémarrer',emoji:{name:'🔄'},custom_id:PREFIX+'restart:'+String(r.s.id),disabled:!r.canRestart}]});
  }
  if(!rows.length)parts.push({type:10,content:'Aucun des deux serveurs PlayStation n’est actuellement lié.'});
