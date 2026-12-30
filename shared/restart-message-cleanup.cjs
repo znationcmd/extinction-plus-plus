@@ -18,7 +18,7 @@ async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
   for(const m of rows){
    if(m.createdTimestamp>=cutoff)continue;
    // Discord's channel-pins-add system messages (type 6) are not bot authored.
-   const pinNotice=m.type===6||m.type==='ChannelPinnedMessage';
+   const pinNotice=(m.type===6||m.type==='ChannelPinnedMessage')&&m.author?.id===botId;
    const obsolete=isRestart(m,botId);
    if(!pinNotice&&!obsolete)continue;
    found++;
