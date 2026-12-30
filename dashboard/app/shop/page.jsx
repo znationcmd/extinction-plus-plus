@@ -33,7 +33,7 @@ export default async function Shop({searchParams}) {
   try{const active=await activeGuild();if(!id)id=active;admin=active===id;}catch{}
   const [shops,selection]=await Promise.all([publicShop(id),publicDayzScope(id)]);
   const db=admin?await readDb():null;
-  let staffVisible=false;
+  let staffVisible=false,identity=null;try{identity=await discord('/users/@me',auth.token);}catch{}
   if(/^\d{15,22}$/.test(id||'')){try{const member=await discord('/users/@me/guilds/'+id+'/member',auth.token);staffVisible=Boolean(staffAccess.accessRole(await appStore.read(dbPath()),id,member.roles));}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
 
   const servers=admin?[...new Map([
@@ -45,6 +45,7 @@ export default async function Shop({searchParams}) {
   return (
     <Shell>
       <h2 className="mb-6 text-4xl font-black">{shops.some(i=>i.cmdCatalog)?"SHOP CMD EXTINCTION — DAYZ":"Shop"}</h2>
+      <div className="mb-4 flex flex-wrap items-center gap-3"><span>Discord : {identity?.global_name||identity?.username||'session connectée'}</span><a className="btn" href={'/api/mod-auth/login?next=shop&prompt=consent'+(id?'&guildId='+encodeURIComponent(id):'')}>Changer de compte Discord</a></div>
       {staffVisible&&<a className="btn btn-primary mb-5 inline-block" href={'/shop-admin?guildId='+encodeURIComponent(id)}>🛡️ Shop STAFF — 0 €</a>}
       {(shops.some(i=>i.cmdCatalog)||selection?.platforms?.length>0)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)} selection={selection} guildId={id}/>}
       {(!shops.some(i=>i.cmdCatalog)||shops.some(i=>!i.cmdCatalog))&&<div className="card mb-6">
