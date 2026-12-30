@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const loot=require('../dashboard/lib/treasure-loot.cjs');
+const server={id:'srv-1',map:'Chernarus',game:'dayz_ps',restartShopEnabled:true,restartCEValidated:true,restartClasses:['SeaChest','BandageDressing']};
+const event={serverId:'srv-1',map:'Chernarus',game:'dayz_ps',containerClass:'SeaChest',loot:[{className:'BandageDressing',quantity:2}]};
+test('validated DayZ treasure produces only approved classes',()=>{const p=loot.prepareDraw(event,server);assert.equal(p.serverId,server.id);assert.equal(p.items[0].className,'BandageDressing');assert.equal(p.readyForAutomaticRestart,false);assert.equal(p.spawnVerified,false)});
+test('blocks unvalidated CE before restart',()=>assert.throws(()=>loot.prepareDraw(event,{...server,restartCEValidated:false}),/validation CE/));
+test('blocks wrong map before restart',()=>assert.throws(()=>loot.prepareDraw(event,{...server,map:'Livonia'}),/carte incorrect/));
+test('blocks unapproved item',()=>assert.throws(()=>loot.prepareDraw({...event,loot:[{className:'Unknown',quantity:1}]},server),/non validées/));
+test('blocks empty loot',()=>assert.throws(()=>loot.prepareDraw({...event,loot:[]},server),/manquant/));
