@@ -27,11 +27,17 @@ function prepare(db,g,s,rows){
  if(servers.some(x=>x.restartMapId&&x.restartMapId!==id)||existing.some(x=>x.id!==id))return {status:'staff_map_preserved',changed:false};
  if(servers.some(x=>x.restartShopEnabled||x.restartValidated))return {status:'active_config_preserved',changed:false};
  if((db.maps||[]).some(x=>x.id===id&&(x.guildId!==g||x.serverId!==s.id)))return {status:'map_conflict',changed:false};
- const row={id,guildId:g,serverId:s.id,game:'dayz_ps',name:w.name,worldCoordinates:true,public:true,publicPins:false,xMin:0,xMax:m.size,yMin:0,yMax:m.size,flipY:true,tileTemplate:BASE+'/maps/'+key+'/topographic/{z}/{x}/{y}.webp',tileBaseGrid:1,tileMinZoom:0,tileMaxZoom:m.zoom,attribution:'DZMap / auteurs des cartes DayZ',sourceUrl:BASE+'/?map='+key,cmdDzMap:key,cmdSatellite:m.satellite};
+ const row={id,guildId:g,serverId:s.id,game:'dayz_ps',name:w.name,worldCoordinates:true,public:true,publicPins:false,xMin:0,xMax:m.size,yMin:0,yMax:m.size,flipY:true,tileTemplate:BASE+'/maps/'+key+'/topographic/{z}/{x}/{y}.webp',tileBaseGrid:1,tileMinZoom:0,tileMaxZoom:m.zoom,attribution:'DZMap / auteurs des cartes DayZ',sourceUrl:BASE+'/'+key+'/topographic',cmdDzMap:key,cmdSatellite:m.satellite};
  let changed=false;
  // Do not change any existing staff-edited calibration; only create our own new map.
  if(!existing.length){(db.maps||=[]).push(row);changed=true;}
- else if(Object.keys(row).some(k=>existing[0][k]!==row[k]))return {status:'staff_map_preserved',changed:false};
+ else {
+   // Migrate only the exactly matching bot-created record. The previous query URL
+   // is ignored by DZMap and opens Chernarus; the canonical path selects the world.
+   const old={...row,sourceUrl:BASE+'/?map='+key};
+   if(Object.keys(old).every(k=>existing[0][k]===old[k])){existing[0].sourceUrl=row.sourceUrl;changed=true;}
+   else if(Object.keys(row).some(k=>existing[0][k]!==row[k]))return {status:'staff_map_preserved',changed:false};
+ }
  for(const c of servers){
    if(c.restartMapId!==id){c.restartMapId=id;changed=true;}
    if(!Number.isInteger(c.restartBootSeconds)||c.restartBootSeconds<120||c.restartBootSeconds>3600){c.restartBootSeconds=300;changed=true;}
@@ -39,3 +45,4 @@ function prepare(db,g,s,rows){
  return {status:'calibrated',changed,map:w.name,size:m.size,bootSeconds:servers[0].restartBootSeconds};
 }
 module.exports={BASE,WORLDS,metadata,liveMetadata,copies,prepare};
+

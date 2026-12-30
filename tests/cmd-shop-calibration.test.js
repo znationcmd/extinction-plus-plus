@@ -9,7 +9,7 @@ function fixture(key='sakhal'){
 }
 test('real map sizes, north-up projection, duplicate copies, idempotent and no enable',()=>{
  for(const key of ['sakhal','nasdara']){
-  const {db,s}=fixture(key),r=cal.prepare(db,'g',s,meta);assert.equal(r.status,'calibrated');assert.equal(r.changed,true);assert.equal(db.maps.length,1);const m=db.maps[0];assert.equal(m.xMax,cal.WORLDS[key].size);assert.deepEqual(map.unproject(m,0,0),{x:0,y:m.yMax});assert.deepEqual(map.unproject(m,1000,1000),{x:m.xMax,y:0});assert.deepEqual(map.project(m,m.xMax/2,m.yMax/2),{x:500,y:500});assert.equal(s.restartMapId,db.connectedServers[0].restartMapId);assert.equal(s.restartBootSeconds,300);assert.equal(s.restartShopEnabled,false);assert.equal(s.restartValidated,false);assert.equal(cal.prepare(db,'g',s,meta).changed,false);
+  const {db,s}=fixture(key),r=cal.prepare(db,'g',s,meta);assert.equal(r.status,'calibrated');assert.equal(r.changed,true);assert.equal(db.maps.length,1);const m=db.maps[0];assert.equal(m.xMax,cal.WORLDS[key].size);assert.equal(m.sourceUrl,cal.BASE+'/'+key+'/topographic');assert.equal(m.tileTemplate,cal.BASE+'/maps/'+key+'/topographic/{z}/{x}/{y}.webp');assert.deepEqual(map.unproject(m,0,0),{x:0,y:m.yMax});assert.deepEqual(map.unproject(m,1000,1000),{x:m.xMax,y:0});assert.deepEqual(map.project(m,m.xMax/2,m.yMax/2),{x:500,y:500});assert.equal(s.restartMapId,db.connectedServers[0].restartMapId);assert.equal(s.restartBootSeconds,300);assert.equal(s.restartShopEnabled,false);assert.equal(s.restartValidated,false);assert.equal(cal.prepare(db,'g',s,meta).changed,false);
  }
 });
 test('bad metadata or pre-existing staff map cannot overwrite',()=>{
@@ -26,4 +26,13 @@ test('staff test has no purchase, requires zero players, then physical confirmat
  assert.equal(s.restartShopEnabled,true);assert.equal(s.restartCEValidated,true);assert.deepEqual(s.restartClasses,['BandageDressing']);assert.equal(db.connectedServers[0].restartCEValidated,true);
  const p=positions.choose(db,'g',s,'user',{x:3000,z:4000,y:null});assert.equal(p.y,null);assert.equal(model.prepare(db,s,{className:'BandageDressing',quantity:1},p).y,null);assert.throws(()=>model.prepare(db,s,{className:'NailBox',quantity:1},p),/non testée/);
  assert.throws(()=>ground.confirm(db,'g',s,b.id,'admin'),/complet/);
+});
+
+test('migrates only the bot-created legacy Chernarus-default link',()=>{
+ const {db,s}=fixture();cal.prepare(db,'g',s,meta);
+ db.maps[0].sourceUrl=cal.BASE+'/?map=sakhal';
+ assert.equal(cal.prepare(db,'g',s,meta).changed,true);
+ assert.equal(db.maps[0].sourceUrl,cal.BASE+'/sakhal/topographic');
+ db.maps[0].sourceUrl='https://example.org/staff-map';
+ assert.equal(cal.prepare(db,'g',s,meta).status,'staff_map_preserved');
 });
