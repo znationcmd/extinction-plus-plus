@@ -11,13 +11,14 @@
  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
  const installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
  if(!supported)enable.textContent=ios&&!installed?"📲 Installer CMD Sphere":"Notifications non disponibles";
- if(supported&&Notification.permission==="granted")enable.classList.add("hidden");
+ // Hide activation only after the server confirms the subscription.
  function decodeKey(b){const p=b.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(p+"=".repeat((4-p.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
  async function connectPush(){
   if(!supported){alert(ios?"Sur iPhone, utilise Safari > Partager > Sur l’écran d’accueil, puis ouvre CMD Sphere.":"Ton navigateur ne prend pas en charge les notifications.");return}
   if(ios&&!installed){alert("Installe CMD Sphere sur l’écran d’accueil depuis Safari, puis ouvre l’application pour activer les notifications.");return}
-  const perm=await Notification.requestPermission();if(perm!=="granted"){alert("Tu dois autoriser les notifications CMD Sphere dans les réglages.");return}
-  const reg=await navigator.serviceWorker.register("/sw.js");
+  const perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();if(perm!=="granted"){alert("Tu dois autoriser les notifications CMD Sphere dans les réglages.");return}
+  await navigator.serviceWorker.register("/sw.js");
+  const reg=await navigator.serviceWorker.ready;
   const r=await fetch("/api/push/key",{cache:"no-store"}),j=await r.json();if(!r.ok||!j.publicKey)throw new Error("Clé de notification indisponible.");
   let sub=await reg.pushManager.getSubscription();
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(j.publicKey)});
@@ -27,7 +28,7 @@
  }
  enable.onclick=()=>connectPush().catch(e=>alert(e.message));
  if(supported&&Notification.permission==="granted")navigator.serviceWorker.register("/sw.js").then(async reg=>{
-   const sub=await reg.pushManager.getSubscription();if(sub)await fetch("/api/push/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub.toJSON())});
+   const sub=await reg.pushManager.getSubscription();if(sub){const response=await fetch("/api/push/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub.toJSON())});if(response.ok)enable.classList.add("hidden");}
  }).catch(()=>{});
  let last=0,first=true,timeout=null;try{last=Number(sessionStorage.getItem("cmdNotifyLastId")||0)}catch{}
  function bell(){
