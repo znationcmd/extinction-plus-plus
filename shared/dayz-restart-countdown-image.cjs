@@ -11,7 +11,7 @@ async function renderCountdownGif(rows,{now=Date.now(),frames=60,width=600,backg
  const base=await sharp(background).resize(width,height).removeAlpha().toBuffer();
  const framesRaw=[];
  for(let i=0;i<frames;i++){
- const labels=['SAKHAL','NASDARA'].map((name,j)=>{const r=rows.find(x=>x.name===name),y=height*(j===0?.45:.76),color=j===0?'#64d6ff':'#76ed68';return '<rect x="'+width*.055+'" y="'+(y-height*.047)+'" width="'+width*.47+'" height="'+height*.094+'" fill="#171717"/><text x="'+width*.29+'" y="'+(y+width*.018)+'" text-anchor="middle" fill="'+color+'" font-family="sans-serif" font-size="'+width*.058+'">'+clock(r.next,now+i*1000)+'</text>';}).join('');
+ const labels=['SAKHAL','NASDARA'].map((name,j)=>{const r=rows.find(x=>x.name===name),y=height*(j===0?.45:.76),color=j===0?'#64d6ff':'#ffb52e';return '<rect x="'+width*.055+'" y="'+(y-height*.047)+'" width="'+width*.47+'" height="'+height*.094+'" fill="#171717"/><text x="'+width*.29+'" y="'+(y+width*.018)+'" text-anchor="middle" fill="'+color+'" font-family="sans-serif" font-size="'+width*.058+'">'+clock(r.next,now+i*1000)+'</text>';}).join('');
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'">'+labels+'</svg>';
  framesRaw.push(await sharp(base).composite([{input:Buffer.from(svg)}]).removeAlpha().raw().toBuffer());
  }
