@@ -16,6 +16,7 @@ async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
   const rows=[...messages.values()].sort((a,b)=>b.createdTimestamp-a.createdTimestamp);
   before=rows.at(-1).id;scanned+=rows.length;
   for(const m of rows){
+   if(isRestart(m,botId)&&isPanel(m)&&!keptPanel){keptPanel=true;continue;}
    if(m.createdTimestamp>=cutoff)continue;
    // Discord's channel-pins-add system messages (type 6) are not bot authored.
    const pinNotice=(m.type===6||m.type==='ChannelPinnedMessage')&&m.author?.id===botId;
@@ -25,7 +26,6 @@ async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
    try{
     if(obsolete&&m.pinned)await m.unpin();
     // Keep the newest restart panel, even if it is older than ten minutes.
-    if(obsolete&&isPanel(m)&&!keptPanel){keptPanel=true;continue;}
     await m.delete();removed++;
    }catch(e){failed++;console.warn('RSS restart cleanup failed',m.id,e.code||e.message);}
   }
