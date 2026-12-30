@@ -184,7 +184,7 @@ client.once('clientReady', () => {
   require('./shared/dayz-entertainment').start({client,loadDb});
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
-  require('./shared/cmd-pass-panels').start(client,loadDb).catch(e=>console.warn('Pass panels: '+e.message));
+  require('./shared/cmd-pass-panels').schedule(client,loadDb).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
   for(const name of ['shop','bank','economy','vehicule','annuler','shop-admin']){const command=require('./deploy-commands').commands.find(c=>c.name===name);if(command){client.application.commands.create(command.toJSON()).then(()=>console.log('Commande /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement /'+name+' indisponible:',e.code||e.name));const gid=String(process.env.GUILD_ID||'');if(/^\d{17,20}$/.test(gid))client.guilds.fetch(gid).then(g=>g.commands.create(command.toJSON())).then(()=>console.log('Commande locale /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement local /'+name+' indisponible:',e.code||e.name));}}
   require('./shared/community-commands').register(client).then(()=>console.log('Commandes pass, quêtes, primes, factions, profil et tickets enregistrées.')).catch(()=>console.error('Commandes communautaires : enregistrement Discord indisponible.'));

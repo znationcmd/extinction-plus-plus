@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const battle=require('../dashboard/lib/battlepass.cjs');
+const published=require('../dashboard/lib/cmd-dayz-track.cjs');
 const clean=(v,n=100)=>String(v??'').slice(0,n);
 const maps=[['95.156.224.175',10800,'Nasdara'],['95.156.250.108',11900,'Sakhal']];
 function match(s,t){return String(s.ip||'').replace(/:\d+$/,'')===t[0]&&Number(s.port||String(s.ip||'').split(':')[1])===t[1];}
@@ -39,13 +40,18 @@ function build(db,guild,user,now=Date.now(),onlyMap=null){
   }
   return {id:type==='season'?clean(source?.id||'playstation-season',80):'playstation-battle',title:type==='season'?'Season Pass':'Pass de combat',season:type==='season'?clean(source?.name):'',status,levels,xpPerLevel:Math.max(1,Math.ceil(maxXp/levels)),maxXp,thresholds,startsAt:type==='season'?source?.startsAt||null:null,endsAt:type==='season'?source?.endsAt||null:null,rewards,progress:xp===null?null:{xp,level:onlyMap&&type==='battle'?Math.max(0,...Object.entries(thresholds).filter(([,threshold])=>threshold<=xp).map(([tier])=>Number(tier))):Math.max(0,...unlocked),unlocked:[...new Set(unlocked)],next:Math.min(...rows.filter(l=>l.xp>xp).map(l=>l.xp),maxXp)}};
  }
- return {platform:'playstation',authenticated:!!user,progressConnected:!!user,progressReason:user?null:'login',verifiedMaps:[...new Set(linked)],tracks:{battle:track('battle',bp,!(bp.seasons||[]).length,100),season:track('season',selected,!!season,50)}};
+ const tracks={battle:track('battle',bp,!(bp.seasons||[]).length,100),season:track('season',selected,!!season,50)};
+ if(published.enabled(guild)){
+  if(onlyMap)tracks.battle=published.view(db,guild,user,onlyMap.toLowerCase(),now);
+  else tracks.season=published.view(db,guild,user,'season',now);
+ }
+ return {platform:'playstation',authenticated:!!user,progressConnected:!!user,progressReason:user?null:'login',verifiedMaps:[...new Set(linked)],tracks};
 }
 function buildPortal(db,guild,user,now=Date.now()){
  const data=build(db,guild,user,now);
  for(const [key,map] of [['sakhal','Sakhal'],['nasdara','Nasdara']]){
   const scoped=build(db,guild,user,now,map).tracks.battle;
-  data.tracks[key]={...scoped,id:'playstation-battle-'+key,title:'Pass de combat '+map,map};
+  data.tracks[key]={...scoped,id:published.enabled(guild)?scoped.id:'playstation-battle-'+key,title:'Pass de combat '+map,map};
  }
  return data;
 }

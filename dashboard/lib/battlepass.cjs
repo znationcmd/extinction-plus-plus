@@ -39,6 +39,7 @@ function earn(db,guildId,userId,xp,proof,credit,now=Date.now()){
  const bp=config(db,guildId),p=db.guilds[guildId].progress[userId];
  if(!Number.isSafeInteger(xp)||xp<0||!Number.isSafeInteger(p.xp+xp))throw new Error('XP invalide.');
  p.xp+=xp;
+ require('./cmd-dayz-track.cjs').earnQuest(db,guildId,userId,xp,proof,credit,now);
  const seasonal=(bp.seasons||[]).length>0,season=active(bp,now);
  const submitted=proof.createdAt?Date.parse(proof.createdAt):now;
  if(seasonal&&(!season||!Number.isFinite(submitted)||submitted<Date.parse(season.startsAt)||submitted>=Date.parse(season.endsAt)))return;

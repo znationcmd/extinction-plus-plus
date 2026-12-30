@@ -2,6 +2,7 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {build}=require('./cmd-dayz-passes.cjs');
+const published=require('../dashboard/lib/cmd-dayz-track.cjs');
 const channels={battle:'1586731846085906562',season:'1586732973695438918'};
 const themes={
  sakhal:{track:'battle',map:'Sakhal',title:'❄️ PASS DE COMBAT • SAKHAL',color:0x75C9FF,file:'sakhal.webp',label:'Mon pass Sakhal',description:'Survis aux infectés dans le grand froid.'},
@@ -25,6 +26,7 @@ async function publicPayload(key,db,guild){
  const t=themes[key],{p}=readTrack(db,guild,null,key);
  const fields=[field('Niveaux',p.status==='unpublished'?'À configurer':p.levels,true),field('État',statusLabels[p.status]||p.status,true)];
  if(dates(p))fields.push(field('Cycle',dates(p)));
+ if(p.status==='active')fields.push(field('Récompenses','Crédits automatiques à chaque palier · bonus tous les 10 niveaux'));
  return {content:null,attachments:[],files:[{name:t.file,attachment:await fs.readFile(path.join(__dirname,'pass-assets',t.file))}],embeds:[{color:t.color,title:t.title,description:t.description,fields,image:{url:'attachment://'+t.file},footer:{text:'EXTINCTION++ RSS • PlayStation'}}],components:[{type:1,components:[{type:2,style:key==='season'?3:1,label:t.label,custom_id:'cmdpass:'+key}]}],allowedMentions:{parse:[]}};
 }
 const inFlight=new WeakMap();
@@ -83,7 +85,24 @@ async function handle(i,db){
  }
  if(dates(p))fields.push(field('Cycle',dates(p)));
  fields.push(field('Cartes liées',data.verifiedMaps.join(', ')||'Aucune'));
- if(t.map)fields.push(field('Progression', 'XP traçable sur cette carte uniquement. Les récompenses suivent la configuration existante.'));
+ if(p.status==='active'){
+  fields.push(field('Gagner de l’XP','Quêtes validées et présence vérifiée en jeu.'));
+  const next=progress?Math.min(p.levels,progress.level+1):1;
+  if(p.rewards?.[next])fields.push(field('Récompense du niveau '+next,p.rewards[next].title));
+ }
+ if(t.map)fields.push(field('Carte','XP de '+t.map+' uniquement.'));
  await i.reply({ephemeral:true,embeds:[{color:t.color,title:t.title,description,fields,footer:{text:'EXTINCTION++ RSS'}}],components:[{type:1,components:[{type:2,style:5,label:'CMD EXTINCTION DAYZ',url:portal}]}],allowedMentions:{parse:[]}});return true;
 }
-module.exports={start,handle};
+const timers=new WeakMap();
+function schedule(client,loadDb){
+ if(timers.has(client))return start(client,loadDb);
+ let signature=[published.cycle('sakhal').id,published.cycle('season').id].join(':');
+ const timer=setInterval(()=>{
+  const next=[published.cycle('sakhal').id,published.cycle('season').id].join(':');
+  if(next===signature)return;
+  start(client,loadDb).then(()=>{signature=next;}).catch(e=>console.warn('RSS pass cycle',e.code||e.message));
+ },60000);
+ timer.unref();timers.set(client,timer);
+ return start(client,loadDb);
+}
+module.exports={start,handle,schedule};
