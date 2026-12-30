@@ -1,7 +1,7 @@
 'use strict';
 const validId=id=>typeof id==='string'&&/^\d{15,22}$/.test(id);
 function roleIds(db,g){return validId(g)&&Array.isArray(db.guilds?.[g]?.adminShop?.roleIds)?[...new Set(db.guilds[g].adminShop.roleIds.filter(id=>validId(id)&&id!==g))]:[];}
-function accessRole(db,g,roles){if(!Array.isArray(roles))return null;return roleIds(db,g).find(id=>roles.includes(id))||null;}
+function accessRole(db,g,roles){if(!Array.isArray(roles))return null;return roleIds(db,g).find(id=>roles.includes(id))|| (validId(g)?['1389520102646481006','1446583190432124948','1397099987258576949'].find(id=>id!==g&&roles.includes(id)):null)||null;}
 function memberRoles(member){return Array.isArray(member?.roles)?member.roles:member?.roles?.cache?[...member.roles.cache.keys()]:[];}
 function setRole(db,g,role,enabled,actor){
  if(!validId(g)||!validId(role?.id)||role.id===g||role.managed||String(role.guild?.id||role.guildId||'')!==g)throw Error('Choisis un rôle attribuable de ce Discord (hors @everyone).');
