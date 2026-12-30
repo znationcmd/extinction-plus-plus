@@ -176,6 +176,7 @@ const commands = [
 
   new SlashCommandBuilder().setName('shop-admin').setDescription('Shop staff DayZ à 0 € — rôles autorisés par Discord')
     .addSubcommand(s=>s.setName('catalogue').setDescription('Ouvrir le catalogue staff privé'))
+    .addSubcommand(s=>s.setName('autoriser-equipe').setDescription('Autoriser ensemble Fondateur, Admin et Superviseur'))
     .addSubcommand(s=>s.setName('autoriser').setDescription('Propriétaire / admin Discord : autoriser un rôle du staff')
       .addRoleOption(o=>o.setName('role').setDescription('Rôle autorisé à commander gratuitement').setRequired(true)))
     .addSubcommand(s=>s.setName('retirer-role').setDescription('Propriétaire / admin Discord : retirer l’accès à un rôle')
