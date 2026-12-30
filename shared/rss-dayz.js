@@ -45,7 +45,7 @@ async function pollPlayerFeeds({loadDb,saveDb}){
  const g=String(process.env.GUILD_ID||'');if(!g)return;
  const db=await loadDb();
  for(const s of targetServers(db,g)){
-  if(!s.rssDayzFeeds?.playerChannelId||s.liveEnabled)continue;
+  if(!s.rssDayzFeeds?.playerChannelId)continue;
   try{
    const prev=s.rssAutoLogState;
    const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{
