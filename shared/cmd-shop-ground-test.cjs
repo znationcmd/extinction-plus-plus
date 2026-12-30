@@ -4,6 +4,9 @@ const pos=require('./cmd-dayz-positions.cjs');
 const cal=require('./cmd-shop-calibration.cjs');
 const model=require('../dashboard/lib/restart-shop.cjs');
 const TEST_CLASS='BandageDressing';
+const treasureItems=[{className:'SeaChest',quantity:1}];
+const treasureLoot=[{className:'DigitalCodeLock',quantity:10}];
+const isTreasure=b=>b.staffTreasureTest===true;
 const passItems=()=>require('../dashboard/lib/cmd-dayz-pass-items.cjs').testItems();
 const expectedItems=(full,locks=false)=>locks?[{className:'DigitalCodeLock',quantity:10}]:full?passItems():[{className:TEST_CLASS,quantity:1}];
 function validServer(db,g,s){
@@ -19,25 +22,27 @@ function empty(status){
 }
 function validCoordinates(m,x,z){return Number.isSafeInteger(x)&&Number.isSafeInteger(z)&&x>=m.xMin+1&&x<=m.xMax-1&&z>=m.yMin+1&&z<=m.yMax-1;}
 function validBatch(db,s,b){
+ if(isTreasure(b)){const m=validServer(db,s.guildId,s);return b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(treasureItems)&&JSON.stringify(b.ceOrder.treasureLoot)===JSON.stringify(treasureLoot);}
+
  const m=validServer(db,s.guildId,s);
  return !(b.staffPassTest===true&&b.staffLockTest===true)&&b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&Array.isArray(b.ceOrder.items)&&b.ceOrder.items.length===expectedItems(b.staffPassTest===true,b.staffLockTest===true).length&&expectedItems(b.staffPassTest===true,b.staffLockTest===true).every((item,i)=>b.ceOrder.items[i]?.className===item.className&&b.ceOrder.items[i]?.quantity===item.quantity);
 }
-async function queue(db,g,s,actor,x,z,{panelStatus,verifyClass,fullPass=false,locks=false}={}){
+async function queue(db,g,s,actor,x,z,{panelStatus,verifyClass,fullPass=false,locks=false,treasure=false}={}){
  if(fullPass&&locks)throw Error('Choisir un seul type de test.');
  const m=validServer(db,g,s);
- const testItems=expectedItems(fullPass,locks);
+ const testItems=treasure?treasureItems:expectedItems(fullPass,locks);
  if(!testItems.length)throw Error('Catalogue des récompenses vide.');
- if(s.restartCEValidated===true&&(!fullPass&&!locks||testItems.every(i=>s.restartClasses?.includes(i.className))))throw Error('Le mode au sol ou les objets du pass sont déjà validés.');
+ if(!treasure&&s.restartCEValidated===true&&(!fullPass&&!locks||testItems.every(i=>s.restartClasses?.includes(i.className))))throw Error('Le mode au sol ou les objets du pass sont déjà validés.');
  if(!validCoordinates(m,x,z)||(fullPass||locks)&&x+Math.min(9,testItems.reduce((sum,i)=>sum+i.quantity,0)-1)*0.35>=m.xMax)throw Error('Point X/Z hors de la carte ou trop près du bord.');
  if(model.active(db,s)||(db.deliveries||[]).some(d=>d.guildId===g&&d.serverId===s.id&&d.status==='restart_queued'))throw Error('Traite d’abord les autres livraisons ou lots.');
  if(!empty(await (panelStatus||require('../dashboard/lib/panel-api.cjs').status)(db,s)))throw Error('Le serveur doit être vide (0 joueur confirmé) pour lancer le test.');
- const missing=verifyClass?(await Promise.all(testItems.map(async i=>await verifyClass(db,s,i.className)?null:i.className))).filter(Boolean):await missingClasses(db,s,testItems.map(i=>i.className));
+ const missing=verifyClass?(await Promise.all(testItems.map(async i=>await verifyClass(db,s,i.className)?null:i.className))).filter(Boolean):await missingClasses(db,s,[...testItems,...(treasure?treasureLoot:[])].map(i=>i.className));
  if(missing.length)throw Error('Objets absents ou non vérifiés dans types.xml : '+missing.join(', '));
  const attempt=(db.restartBatches||[]).filter(b=>b.guildId===g&&b.serverId===s.id&&b.staffGroundTest).length;
- const id='cmd-ground-test-'+crypto.createHash('sha256').update(g+':'+s.id+':'+attempt).digest('hex').slice(0,32),orderId=id+'-item',b={id,guildId:g,serverId:s.id,actorId:actor,status:'requested',staffGroundTest:true,staffPassTest:fullPass,staffLockTest:locks,testMapId:m.id,orderIds:[orderId],missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:orderId,x,z,items:testItems},createdAt:new Date().toISOString()};
+ const id='cmd-ground-test-'+crypto.createHash('sha256').update(g+':'+s.id+':'+attempt).digest('hex').slice(0,32),orderId=id+'-item',b={id,guildId:g,serverId:s.id,actorId:actor,status:'requested',staffGroundTest:true,staffTreasureTest:treasure,staffPassTest:fullPass,staffLockTest:locks,testMapId:m.id,orderIds:[orderId],missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:orderId,x,z,items:testItems,...(treasure?{treasureLoot}: {})},createdAt:new Date().toISOString()};
  (db.restartBatches||=[]).push(b);
  // Staff test has no purchase, no currency transaction and no player order.
- (db.deliveries||=[]).push({id:orderId,guildId:g,serverId:s.id,userId:actor,map:m.name,itemName:locks?'TEST STAFF — 10 cadenas digitaux':fullPass?'TEST STAFF — objets réels des pass':'TEST STAFF — 1 bandage au sol',x,z,y:null,price:0,deliveryMode:'dayz_restart',staffGroundTest:true,staffPassTest:fullPass,staffLockTest:locks,status:'restart_reserved',createdAt:b.createdAt});
+ (db.deliveries||=[]).push({id:orderId,guildId:g,serverId:s.id,userId:actor,map:m.name,itemName:treasure?'TEST STAFF — coffre marin avec 10 cadenas':locks?'TEST STAFF — 10 cadenas digitaux':fullPass?'TEST STAFF — objets réels des pass':'TEST STAFF — 1 bandage au sol',x,z,y:null,price:0,deliveryMode:'dayz_restart',staffGroundTest:true,staffPassTest:fullPass,staffLockTest:locks,status:'restart_reserved',createdAt:b.createdAt});
  return b;
 }
 async function missingClasses(db,s,classes){
@@ -45,7 +50,7 @@ async function missingClasses(db,s,classes){
 }
 function confirm(db,g,s,batchId,actor,{fullPass=false,locks=false}={}){
  const b=(db.restartBatches||[]).find(x=>x.id===batchId&&x.guildId===g&&x.serverId===s.id);
- if(!b||Boolean(b.staffPassTest)!==fullPass||Boolean(b.staffLockTest)!==locks||b.status!=='complete'||b.testConfirmedAt||!validBatch(db,s,b))throw Error('Test de livraison complet, nettoyé et non déjà validé requis.');
+ if(!b||isTreasure(b)||Boolean(b.staffPassTest)!==fullPass||Boolean(b.staffLockTest)!==locks||b.status!=='complete'||b.testConfirmedAt||!validBatch(db,s,b))throw Error('Test de livraison complet, nettoyé et non déjà validé requis.');
  if(model.active(db,s))throw Error('Un lot est en cours.');
  const d=(db.deliveries||[]).find(d=>d.id===b.orderIds[0]&&d.guildId===g&&d.staffGroundTest===true&&d.status==='restart_spawn_unverified');
  if(!d)throw Error('Résultat du test indisponible.');
