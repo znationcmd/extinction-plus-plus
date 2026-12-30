@@ -19,6 +19,9 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
+      - name: Test treasure safety
+        working-directory: .
+        run: node --test tests/treasure-safety.test.js
       - run: npm ci
       - run: npm run build
         env:
