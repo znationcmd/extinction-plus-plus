@@ -28,7 +28,7 @@ function merge(base, changed, live) {
   return changed;
 }
 async function ready() {
-  if(!pool) { pool=new Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:15000}); pool.on('error',()=>console.error('Stockage PostgreSQL indisponible.')); }
+  if(!pool) { pool=new Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:15000,statement_timeout:20000,lock_timeout:5000,idle_in_transaction_session_timeout:20000,application_name:process.env.APP_STORE_SEED==='bot'?'extinction-bot':'extinction-dashboard'}); pool.on('error',()=>console.error('Stockage PostgreSQL indisponible.')); }
   if(!initialized) initialized=(async()=>{const c=await pool.connect();try{await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(221100,1703)');await c.query("CREATE TABLE IF NOT EXISTS extinction_app_state (id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");await c.query('COMMIT');}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}})().catch(e=>{initialized=null;throw e;});
   await initialized; return pool;
 }
@@ -56,6 +56,8 @@ async function write(file,value) {
     const c=await (await ready()).connect();
     try {
       await c.query('BEGIN');
+      await c.query("SET LOCAL lock_timeout = '5s'");
+      await c.query("SET LOCAL statement_timeout = '15s'");
       const live=(await c.query("SELECT data FROM extinction_app_state WHERE id='main' FOR UPDATE")).rows[0]?.data;
       if(!live) throw new Error('Stockage non initialisé.');
       const next=merge(base,value,{...base,...live});
