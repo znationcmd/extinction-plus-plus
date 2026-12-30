@@ -263,10 +263,17 @@ client.on('interactionCreate', async interaction => {
     const staffRole=staffMode?adminShop.accessRole(db,interaction.guildId,adminShop.memberRoles(interaction.member)):null;
     if(staffMode&&!staffRole){const deny={content:'Accès refusé : aucun rôle autorisé au shop staff de ce Discord.',ephemeral:true};if(interaction.deferred)return staffControl&&!catalogBuy?interaction.followUp(deny):interaction.editReply({content:deny.content});return interaction.reply(deny);}
     if(staffControl&&shopControl.startsWith('adminshop:qty:'))return catalogUI.openQuantity(interaction,true);
-    if(staffCommand&&['autoriser','retirer-role','roles'].includes(staffSub)){
+    if(staffCommand&&['autoriser','autoriser-equipe','retirer-role','roles'].includes(staffSub)){
       const g=interaction.guildId,u=interaction.user.id;
       if(!g||!(interaction.guild?.ownerId===u||interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)))throw Error('Réservé au propriétaire ou aux administrateurs de ce Discord.');
       if(staffSub==='roles'){const ids=adminShop.roleIds(db,g);return interaction.reply({content:ids.length?'Rôles autorisés au shop staff : '+ids.map(id=>'<@&'+id+'>').join(', '):'Shop staff fermé : aucun rôle autorisé. Utilise /shop-admin autoriser.',allowedMentions:{parse:[]}});}
+      if(staffSub==='autoriser-equipe'){
+        const roles=await interaction.guild.roles.fetch();
+        const allowed=roles.filter(role=>!role.managed&&role.id!==g&&/^(fondateur|founder|admin|administrateur|administrator|superviseur|supervisor)$/i.test(role.name.trim()));
+        if(!allowed.size)throw Error('Aucun rôle standard trouvé. Utilise /shop-admin autoriser pour les rôles décorés.');
+        for(const role of allowed.values())adminShop.setRole(db,g,role,true,u);
+        await saveDb(db);return interaction.reply({content:'Rôles staff autorisés : '+[...allowed.values()].map(role=>'<@&'+role.id+'>').join(', '),allowedMentions:{parse:[]}});
+      }
       const selected=interaction.options.getRole('role',true);
       const role=await interaction.guild.roles.fetch(selected.id);
       if(!role)throw Error('Rôle introuvable.');
