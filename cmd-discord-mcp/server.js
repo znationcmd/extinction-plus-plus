@@ -4619,9 +4619,23 @@ async function runMirrorJob(jobId,auth){
       }
       const bot=g.availableBots[0].id;
       try{
+        const candidates=[...new Set([bot,...(g.availableBots||[]).map(x=>x.id)])];
+        async function readAvailable(kind){
+          let last;
+          for(const candidate of candidates){
+            try{
+              const result=await backend(candidate,kind,{guildId:gid});
+              if(result.error)throw Error(result.error);
+              if(kind==="extras"&&Object.keys(result.errors||{}).length){last=result;continue}
+              return result;
+            }catch(e){if(!last)last={error:e.message}}
+          }
+          if(last&&!last.error)return last;
+          throw Error(last?.error||"Aucun bot autorisé");
+        }
         const [structure,extras,webhooks]=await Promise.all([
-          backend(bot,"structure",{guildId:gid}),
-          backend(bot,"extras",{guildId:gid}).catch(e=>({errors:{extras:e.message},threads:[],bots:[],integrations:[]})),
+          readAvailable("structure"),
+          readAvailable("extras").catch(e=>({errors:{extras:e.message},threads:[],bots:[],integrations:[]})),
           dashboardWebhooks(auth,gid,bot).catch(e=>({webhooks:[],errors:[{error:e.message}]}))
         ]);
         for(const error of webhooks.errors||[])summary.errors.push({guildId:gid,guildName:g.name,error:error.error||"Webhooks inaccessibles"});
