@@ -47,7 +47,7 @@ async function pollPlayerFeeds({loadDb,saveDb}){
  for(const s of targetServers(db,g)){
   if(!s.rssDayzFeeds?.playerChannelId)continue;
   try{
-   const prev=s.rssAutoLogState;
+   const prev=s.rssFastLogState||s.rssAutoLogState;
    const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{
     const entries=lines.map((line,i)=>({id:live.digest(g+':'+s.id+':'+file+':'+offset+':'+i+':'+line),event:live.parse(line)}))
      .filter(x=>x.event&&['connect','disconnect','position','construction','death','kill','suicide'].includes(x.event.type));
@@ -64,9 +64,9 @@ async function pollPlayerFeeds({loadDb,saveDb}){
     db.events=db.events.slice(-10000);
    }});
    const state={...next};delete state.players;
-   assign(db,g,s.id,{rssAutoLogState:state});
+   assign(db,g,s.id,{rssFastLogState:state});
    await saveDb(db);
-  }catch(e){console.warn('RSS player feed polling unavailable: '+(e.code||e.name||'error'));}
+  }catch(e){console.warn('RSS player feed '+pos.target(s).key+' failed: '+String(e.message||e.code||e.name||'error').slice(0,240));}
  }
 }
 module.exports={targetServers,settingsInfo,handle,poll,pollPlayerFeeds,privatePerms,CHANNELS};
