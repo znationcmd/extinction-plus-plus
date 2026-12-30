@@ -87,7 +87,8 @@ async function scan(db,s,g,previous,dep={}){
  if(apiToken&&reported.length){
   const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
   const dir=path.dirname(reported.find(p=>p.startsWith('/games/'))||reported[0]);
-  const probePaths=['DayZServer_PS4_x64.ADM','DayZServer_PS4_x64.RPT'].map(n=>path.join(dir,n));
+  try{const response=await api.request('/services/'+service+'/gameservers/games/players',{signal:AbortSignal.timeout(4000)});const data=response.data||{},players=data.players;console.log('RSS DIRECT PLAYERS '+target(s).key+' keys='+Object.keys(data).join(',')+' count='+(Array.isArray(players)?players.length:'unknown')+' fields='+JSON.stringify(Array.isArray(players)&&players[0]?Object.keys(players[0]):[]));}catch(e){console.log('RSS DIRECT PLAYERS '+target(s).key+' unavailable');}
+ const probePaths=['DayZServer_PS4_x64.ADM','DayZServer_PS4_x64.RPT'].map(n=>path.join(dir,n));
   await Promise.all(probePaths.map(async file=>{try{
    const signed=await api.request('/services/'+service+'/gameservers/file_server/download?file='+encodeURIComponent(file),{signal:AbortSignal.timeout(4000)});
    const url=safeDownloadUrl(signed.data?.token?.url||signed.data?.url);if(!url){console.log('RSS LIVE PROBE '+target(s).key+' '+path.basename(file)+' no-url');return;}
