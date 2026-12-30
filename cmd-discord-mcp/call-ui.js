@@ -192,7 +192,7 @@ async function join(video){
   await tick();poller=setInterval(tick,1600);
  }catch(e){localStream?.getTracks().forEach(t=>t.stop());localStream=null;say("Impossible de rejoindre : "+e.message)}
 }
-window.addEventListener("pagehide",()=>{if(!connected)return;try{navigator.sendBeacon("/api/calls/leave",new Blob([JSON.stringify({room:ROOM,peerId})],{type:"application/json"}))}catch{};localStream?.getTracks().forEach(t=>t.stop());activeScreenTrack?.stop()});
+// Backgrounding must not explicitly terminate an active call.
 async function leave(){
  if(!connected){location.href="/messages";return}
  connected=false;clearInterval(poller);for(const pc of pcs.values())pc.close();pcs.clear();known.clear();
@@ -301,7 +301,7 @@ callChatTimer=setInterval(()=>callChatLoad(false),4000);
 callChatLoad(true);
 
 $("#hang").onclick=leave;
-window.addEventListener("pagehide",()=>{if(connected){navigator.sendBeacon?.("/api/calls/leave",new Blob([JSON.stringify({room:ROOM,peerId})],{type:"application/json"}));for(const pc of pcs.values())pc.close();localStream?.getTracks().forEach(t=>t.stop())}});
+// Explicit hang-up handles cleanup; server presence expires abandoned sessions.
 $("#roomTitle").textContent=ROOM.startsWith("group:")?"Appel de groupe":"Appel privé";
 if(initialVideo)$("#joinVideo").focus();
 if(new URL(location.href).searchParams.get("answer")==="1")setTimeout(()=>join(initialVideo),200);
