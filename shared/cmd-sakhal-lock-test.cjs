@@ -4,6 +4,7 @@ const positions=require('./cmd-dayz-positions.cjs');
 const ground=require('./cmd-shop-ground-test.cjs');
 const live=require('../dashboard/lib/live-events.cjs');
 const panel=require('../dashboard/lib/panel-api.cjs');
+let waitingId='';
 const normalize=v=>String(v||'').trim().toLowerCase();
 function recentDisconnect(db,g,s,psn,now){
  const rows=(db.events||[]).filter(e=>e.guildId===g&&e.serverId===s.id&&normalize(e.player)===normalize(psn)&&e.source==='dayz_adm'&&['connect','disconnect','death','kill','suicide'].includes(e.type)&&Number.isFinite(Date.parse(e.createdAt))).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
@@ -59,7 +60,10 @@ async function tick({loadDb,saveDb,now=Date.now(),request=process.env.CMD_SAKHAL
  const report=async(status,reason)=>{db=await loadDb();if((db.restartBatches||[]).some(b=>b.operatorRequestId===r.id))return;db.cmdSakhalLockTest={id:r.id,status,reason,at:new Date().toISOString()};await saveDb(db);console.log('RSS SAKHAL LOCK TEST '+JSON.stringify({id:r.id,status,reason}));};
  try{
   const s0=require('./rss-dayz').targetServers(db,g).find(s=>positions.target(s)?.key==='sakhal');if(!s0)throw Error('Serveur Sakhal CMD introuvable.');
-  const s={...s0,guildId:g},st=await panelStatus(db,s);if(!ground.empty(st)||!['started','running','online'].includes(st.status))throw Error('Sakhal doit être en ligne et vide avant le test.');
+  const s={...s0,guildId:g},st=await panelStatus(db,s);if(!ground.empty(st)||!['started','running','online'].includes(st.status)){
+   if(waitingId!==r.id){waitingId=r.id;console.log('RSS SAKHAL LOCK TEST '+JSON.stringify({id:r.id,status:'waiting_empty',players:st.players??null,serverStatus:st.status}));}
+   return;
+  }
   let e,tail,raw=false;try{e=recentDisconnect(db,g,s,r.psn,now);}catch{if(!Number.isFinite(r.expectedDisconnectAt)||Math.abs(now-r.expectedDisconnectAt)>45*60000)throw Error('Session de test trop ancienne.');tail=await readTail(db,s,g);e=disconnectInLog(tail,r.psn,r.expectedDisconnectAt);raw=true;}
   const links=(db.playerLinks||[]).filter(l=>l.guildId===g&&l.serverId===s.id&&l.uid===e.playerUid&&l.verified===true);
   if(links.length>1)throw Error('Liaisons joueur ambiguës.');
@@ -70,6 +74,6 @@ async function tick({loadDb,saveDb,now=Date.now(),request=process.env.CMD_SAKHAL
   const b=await ground.queue(db,g,s,links[0]?.userId||'railway-operator',Math.round(p.x),Math.round(p.z),{locks:true,panelStatus,verifyClass});
   b.operatorRequestId=r.id;b.operatorSource='railway-authorized-staff-test';db.cmdSakhalLockTest={id:r.id,status:'queued',batchId:b.id,at:new Date().toISOString()};
   await saveDb(db);console.log('RSS SAKHAL LOCK TEST '+JSON.stringify({id:r.id,status:'queued',batch:b.id,x:b.ceOrder.x,z:b.ceOrder.z,quantity:10}));
- }catch(e){await report('blocked',String(e.message||'Test indisponible').slice(0,220));}
+  }catch(e){if(/serveur doit être vide/.test(String(e.message))){if(waitingId!==r.id){waitingId=r.id;console.log('RSS SAKHAL LOCK TEST '+JSON.stringify({id:r.id,status:'waiting_empty'}));}return;}await report('blocked',String(e.message||'Test indisponible').slice(0,220));}
 }
 module.exports={tick,recentDisconnect,findInLog,disconnectInLog};
