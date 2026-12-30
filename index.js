@@ -194,7 +194,9 @@ client.once('clientReady', () => {
    console.log('CMD STAFF ROLES AUTHORIZED '+ids.join(','));
   })().catch(e=>console.warn('CMD STAFF ROLES BLOCKED '+e.message));
 
-  (async()=>{
+  let lockTestBusy=false;
+  const tryLockTest=async()=>{
+   if(lockTestBusy)return;lockTestBusy=true;try{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
    const db=await loadDb();const marker='sakhal-lock-test-5353-10156-20261230';
    if(db.cmdRequestedTests?.[marker])return;
@@ -204,7 +206,11 @@ client.once('clientReady', () => {
    const b=await require('./shared/cmd-shop-ground-test.cjs').queue(db,g,{...s,guildId:g},guild.ownerId,5353,10156,{treasure:true});
    db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;db.cmdRequestedTests['sakhal-treasure-test-5353-10156-20261230']=b.id;
    await saveDb(db);console.log('CMD LOCK TEST QUEUED '+b.id+' Sakhal X5353 Z10156');
-  })().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
+   }finally{lockTestBusy=false;}
+  };
+  const runLockTest=()=>tryLockTest().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
+  setTimeout(runLockTest,30000).unref();
+  setInterval(runLockTest,120000).unref();
   const tryTreasureTest=async()=>{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
    const db=await loadDb(),marker='sakhal-treasure-test-5353-10156-20261230';
