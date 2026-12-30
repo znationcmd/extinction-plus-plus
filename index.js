@@ -247,7 +247,7 @@ client.on('interactionCreate', async interaction => {
     }
     let shopUrl;try{shopUrl=new URL(config.SHOP_URL||'http://localhost:3000/shop');shopUrl.searchParams.set('guildId',interaction.guildId);if(staffMode)shopUrl.pathname='/shop-admin';}catch{}
     if(catalogBuy){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
-    if(await require('./shared/cmd-pass-panels').handle(interaction,db))return;
+    if(await require('./shared/cmd-pass-panels').handle(interaction,db,fn=>appStore.transact(dbPath,fn)))return;
     if(await require('./shared/rp-administration').handle(interaction,{db,saveDb,client}))return;
     if(staffSub==='catalogue')return interaction.reply(catalogUI.staffPayload(catalogUI.root(adminShop.staffView(db,interaction.guildId),interaction.guildId,shopUrl?.toString())));
     if(staffControl&&!catalogBuy){if(await catalogUI.handle(interaction,adminShop.staffView(db,interaction.guildId),shopUrl?.toString(),true))return;throw Error('Action staff inconnue.');}

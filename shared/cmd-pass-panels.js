@@ -26,7 +26,7 @@ async function publicPayload(key,db,guild){
  const t=themes[key],{p}=readTrack(db,guild,null,key);
  const fields=[field('Niveaux',p.status==='unpublished'?'À configurer':p.levels,true),field('État',statusLabels[p.status]||p.status,true)];
  if(dates(p))fields.push(field('Cycle',dates(p)));
- if(p.status==='active')fields.push(field('Récompenses','Crédits automatiques à chaque palier · bonus tous les 10 niveaux'));
+ if(p.status==='active')fields.push(field('Récompenses','Crédits automatiques · objets de survie aux paliers bonus, retrait à la dernière position ADM vérifiée'));
  return {content:null,attachments:[],files:[{name:t.file,attachment:await fs.readFile(path.join(__dirname,'pass-assets',t.file))}],embeds:[{color:t.color,title:t.title,description:t.description,fields,image:{url:'attachment://'+t.file},footer:{text:'EXTINCTION++ RSS • PlayStation'}}],components:[{type:1,components:[{type:2,style:key==='season'?3:1,label:t.label,custom_id:'cmdpass:'+key}]}],allowedMentions:{parse:[]}};
 }
 const inFlight=new WeakMap();
@@ -68,12 +68,13 @@ async function refresh(client,loadDb){
   }catch(e){console.warn('RSS pass panel '+track,e.code||e.message);}
  }
 }
-async function handle(i,db){
+async function handle(i,db,transact){
  if(!i.isButton()||!i.customId.startsWith('cmdpass:'))return false;
- let key=i.customId.split(':')[1];if(key==='battle')key='sakhal';
+ let key=i.customId.split(':')[1];const collect=i.customId.endsWith(':items');if(key==='battle')key='sakhal';
  if(!Object.hasOwn(themes,key))return false;
  const t=themes[key];
  if(i.channelId!==channels[t.track]||i.guildId!==String(process.env.GUILD_ID)){await i.reply({ephemeral:true,content:'Salon non autorisé.'});return true;}
+ if(collect){await i.deferReply({ephemeral:true});try{const r=await transact(live=>require('../dashboard/lib/cmd-dayz-pass-items.cjs').claim(live,i.guildId,i.user.id,key));await i.editReply('Objets réservés : '+r.queued+' · déjà réservés : '+r.already+' · en attente : '+r.pending+'. Dépôt au prochain redémarrage géré par le bot, à la dernière position ADM vérifiée. Si des objets restent en attente, connecte-toi sur la bonne carte et réessaie ; les classes et la livraison doivent être validées.');}catch(e){await i.editReply('Réservation indisponible : '+e.message);}return true;}
  const {data,p}=readTrack(db,i.guildId,i.user.id,key),progress=p.progress;
  const fields=[field('État',statusLabels[p.status]||p.status,true),field('Niveaux',p.status==='unpublished'?'À configurer':p.levels,true)];
  let description='Aucune progression vérifiée.';
@@ -91,7 +92,7 @@ async function handle(i,db){
   if(p.rewards?.[next])fields.push(field('Récompense du niveau '+next,p.rewards[next].title));
  }
  if(t.map)fields.push(field('Carte','XP de '+t.map+' uniquement.'));
- await i.reply({ephemeral:true,embeds:[{color:t.color,title:t.title,description,fields,footer:{text:'EXTINCTION++ RSS'}}],components:[{type:1,components:[{type:2,style:5,label:'CMD EXTINCTION DAYZ',url:portal}]}],allowedMentions:{parse:[]}});return true;
+ await i.reply({ephemeral:true,embeds:[{color:t.color,title:t.title,description,fields,footer:{text:'EXTINCTION++ RSS'}}],components:[{type:1,components:[{type:2,style:5,label:'CMD EXTINCTION DAYZ',url:portal},{type:2,style:3,label:'Récupérer mes objets',custom_id:'cmdpass:'+key+':items'}]}],allowedMentions:{parse:[]}});return true;
 }
 const timers=new WeakMap();
 function schedule(client,loadDb){

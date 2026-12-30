@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const games=require('./games.cjs');
+const passItems=require('./cmd-dayz-pass-items.cjs');
 const epoch=Date.UTC(2026,11,30);
 const day=86400000;
 const tickMs=15*60000;
@@ -33,7 +34,7 @@ function cycle(key,now=Date.now()){
 function rewardAmount(d,level){return level===d.levels?d.final:level%10===0?d.milestone:d.base;}
 function view(db,gid,user,key,now=Date.now()){
  const d=cycle(key,now),rewards={},thresholds={};
- for(let n=1;n<=d.levels;n++){const amount=rewardAmount(d,n);thresholds[n]=n*d.step;rewards[n]={title:amount+' crédits',description:'Crédits virtuels versés automatiquement sur la banque EXTINCTION++ RSS à ce palier.',kind:'credit',amount,items:[],premium:false};}
+ for(let n=1;n<=d.levels;n++){const amount=rewardAmount(d,n);thresholds[n]=n*d.step;const item=passItems.reward(key,n);rewards[n]={title:amount+' crédits'+(item?' + '+item.quantity+' × '+item.name:''),description:'Crédits versés automatiquement.'+(item?' Objet réel à récupérer via ton pass Discord : dépôt à la dernière position ADM vérifiée, au prochain redémarrage géré par le bot. Classe et livraison doivent être validées sur la carte.':''),kind:item?'item':'credit',amount,items:item?[item]:[],premium:false};}
  const record=db.guilds?.[gid]?.progress?.[user]?.cmdDayzPasses?.[d.id];
  const linked=!!user&&servers(db,gid).some(s=>(key==='season'||mapKey(s)===key)&&scope(db,gid,user,s.id));
  const xp=record?Math.max(0,Math.min(d.levels*d.step,Number(record.xp)||0)):0;
