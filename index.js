@@ -156,6 +156,7 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  require('./shared/pin-notice-cleanup.cjs').start(client);
   require('./shared/restart-message-cleanup.cjs').start({client,channelIds:['1517230501360963676',...String(process.env.RSS_RESTART_CHANNEL_IDS||'').split(',').map(s=>s.trim())]});
   require('./shared/dayz-restart-image-panel.cjs').start(client,loadDb);
   require('./shared/dayz-restart-image-archive.cjs').archive(client,loadDb,saveDb).then(r=>console.log('RSS restart image archive status',r)).catch(e=>console.warn('RSS restart image archive failed',e.message));
