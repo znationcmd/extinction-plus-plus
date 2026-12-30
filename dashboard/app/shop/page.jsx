@@ -30,11 +30,13 @@ function shopServer(server) {
 export default async function Shop({searchParams}) {
   const query=await searchParams;let admin=false,id=query.guildId||(await cookies()).get('extinction_guild')?.value||process.env.GUILD_ID;
   let auth;try{auth=await session();}catch{}if(!auth?.token)redirect('/api/mod-auth/login?next=shop'+(id?'&guildId='+encodeURIComponent(id):''));
-  try{const active=await activeGuild();if(!id)id=active;admin=active===id;}catch{}
+  const memberships=await discord('/users/@me/guilds',auth.token);const state=await appStore.read(dbPath());const eligible=memberships.filter(g=>state.guilds?.[g.id]);if(!eligible.some(g=>g.id===id))id=eligible.length===1?eligible[0].id:null;
+  if(!id)return <Shell><h2 className="text-3xl font-black mb-5">Choisir ton Discord</h2>{eligible.map(g=><a key={g.id} className="btn block mb-3" href={'/shop?guildId='+encodeURIComponent(g.id)}>{g.name}</a>)}{!eligible.length&&<p>Aucun de tes Discord ne dispose du Shop Extinction++ RSS.</p>}</Shell>;
+  try{const active=await activeGuild();admin=active===id;}catch{}
   const [shops,selection]=await Promise.all([publicShop(id),publicDayzScope(id)]);
   const db=admin?await readDb():null;
   let staffVisible=false,identity=null;try{identity=await discord('/users/@me',auth.token);}catch{}
-  if(/^\d{15,22}$/.test(id||'')){try{const member=await discord('/users/@me/guilds/'+id+'/member',auth.token);staffVisible=Boolean(staffAccess.accessRole(await appStore.read(dbPath()),id,member.roles));}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
+  if(/^\d{15,22}$/.test(id||'')){try{const member=await discord('/users/@me/guilds/'+id+'/member',auth.token);staffVisible=Boolean(staffAccess.accessRole(state,id,member.roles));}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
 
   const servers=admin?[...new Map([
     ...(db.guilds?.[id]?.servers||[]), ...(db.connectedServers||[]).filter(server=>server.guildId===id)
@@ -46,6 +48,7 @@ export default async function Shop({searchParams}) {
     <Shell>
       <h2 className="mb-6 text-4xl font-black">{shops.some(i=>i.cmdCatalog)?"SHOP CMD EXTINCTION — DAYZ":"Shop"}</h2>
       <div className="mb-4 flex flex-wrap items-center gap-3"><span>Discord : {identity?.global_name||identity?.username||'session connectée'}</span><a className="btn" href={'/api/mod-auth/login?next=shop&prompt=consent'+(id?'&guildId='+encodeURIComponent(id):'')}>Changer de compte Discord</a></div>
+      <div className="mb-4"><strong>Discord : {eligible.find(g=>g.id===id)?.name}</strong><div className="flex flex-wrap gap-2 mt-2">{eligible.filter(g=>g.id!==id).map(g=><a key={g.id} className="btn" href={'/shop?guildId='+encodeURIComponent(g.id)}>{g.name}</a>)}</div></div>
       {staffVisible&&<a className="btn btn-primary mb-5 inline-block" href={'/shop-admin?guildId='+encodeURIComponent(id)}>🛡️ Shop STAFF — 0 €</a>}
       {(shops.some(i=>i.cmdCatalog)||selection?.platforms?.length>0)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)} selection={selection} guildId={id}/>}
       {(!shops.some(i=>i.cmdCatalog)||shops.some(i=>!i.cmdCatalog))&&<div className="card mb-6">
