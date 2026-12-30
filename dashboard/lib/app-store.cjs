@@ -28,7 +28,7 @@ function merge(base, changed, live) {
   return changed;
 }
 async function ready() {
-  if(!pool) { pool=new Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:15000,statement_timeout:20000,lock_timeout:5000,idle_in_transaction_session_timeout:20000,application_name:process.env.APP_STORE_SEED==='bot'?'extinction-bot':'extinction-dashboard'}); pool.on('error',()=>console.error('Stockage PostgreSQL indisponible.')); }
+  if(!pool) { pool=new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:15000,query_timeout:25000,statement_timeout:20000,lock_timeout:5000,idle_in_transaction_session_timeout:20000,application_name:process.env.APP_STORE_SEED==='bot'?'extinction-bot':'extinction-dashboard'}); pool.on('error',()=>console.error('Stockage PostgreSQL indisponible.')); }
   if(!initialized) initialized=(async()=>{const c=await pool.connect();try{await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(221100,1703)');await c.query("CREATE TABLE IF NOT EXISTS extinction_app_state (id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");await c.query('COMMIT');}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}})().catch(e=>{initialized=null;throw e;});
   await initialized; return pool;
 }
@@ -52,6 +52,7 @@ async function read(file, defaults={}) {
 async function write(file,value) {
   const base=snapshots.get(value);
   if(!base) throw new Error('Lecture du stockage requise avant écriture.');
+  if(equal(base,value))return;
   if(process.env.DATABASE_URL) {
     const c=await (await ready()).connect();
     try {
@@ -62,7 +63,7 @@ async function write(file,value) {
       if(!live) throw new Error('Stockage non initialisé.');
       const next=merge(base,value,{...base,...live});
       factionFlags.assertUnique(next.factions);
-      await c.query("UPDATE extinction_app_state SET data=$1, updated_at=NOW() WHERE id='main'",[JSON.stringify(next)]);
+      if(!equal(live,next))await c.query("UPDATE extinction_app_state SET data=$1, updated_at=NOW() WHERE id='main'",[JSON.stringify(next)]);
       await c.query('COMMIT'); snapshots.set(value,structuredClone(value));
     } catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {c.release();}
   } else {
