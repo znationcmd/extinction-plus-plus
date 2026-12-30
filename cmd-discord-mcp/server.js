@@ -5281,6 +5281,20 @@ const httpServer=createServer(async(req,res)=>{
       const auth=dashboardAuth(req);if(!auth){sendJson(res,401,{error:"Connexion requise"});return}
       try{sendJson(res,200,await subscribePush(auth.user.id,await readFormBodyJson(req)))}catch(e){sendJson(res,400,{error:e.message})}return;
     }
+    if(req.method==="POST"&&url.pathname==="/api/push/test"){
+      const auth=dashboardAuth(req);if(!auth){sendJson(res,401,{error:"Connexion requise"});return}
+      try{
+        const input=await readFormBodyJson(req);
+        const uid=String(auth.user.id);
+        const r=await pool.query("SELECT subscription FROM cmd_push_subscriptions WHERE user_id=$1 AND endpoint=$2",[uid,String(input.endpoint||"")]);
+        if(!r.rows.length)throw Error("Appareil non enregistré.");
+        const recent=await pool.query("SELECT 1 FROM cmd_notification_events WHERE user_id=$1 AND kind='test' AND created_at>NOW()-INTERVAL '30 seconds' LIMIT 1",[uid]);
+        if(recent.rows.length){sendJson(res,429,{error:"Attends 30 secondes entre deux tests."});return}
+        await pool.query("INSERT INTO cmd_notification_events(user_id,kind,title,body,href) VALUES($1,'test','CMD Sphere','Notification de test','/dashboard')",[uid]);
+        setTimeout(async()=>{try{const {default:webpush}=await import("web-push");await webpush.sendNotification(r.rows[0].subscription,JSON.stringify({kind:"test",title:"CMD SPHERE",body:"Tes notifications fonctionnent !",href:"/dashboard"}),{TTL:60,urgency:"high"})}catch(e){console.warn("[notifications] test failed",e.statusCode||e.message)}},5000);
+        sendJson(res,200,{ok:true});
+      }catch(e){sendJson(res,400,{error:e.message})}return;
+    }
     if(req.method==="POST"&&url.pathname==="/api/push/unsubscribe"){
       const auth=dashboardAuth(req);if(!auth){sendJson(res,401,{error:"Connexion requise"});return}
       try{sendJson(res,200,await unsubscribePush(auth.user.id,await readFormBodyJson(req)))}catch(e){sendJson(res,400,{error:e.message})}return;
