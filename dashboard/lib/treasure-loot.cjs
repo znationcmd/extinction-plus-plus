@@ -22,8 +22,9 @@ function draw(pool,{minTypes=1,maxTypes=4}={}){
 function prepareDraw(event,server){
  if(!CONTAINERS.has(event.containerClass))throw Error('Conteneur non pris en charge.');
  if(!server||server.id!==event.serverId||server.map!==event.map||server.game!==event.game)throw Error('Serveur ou carte incorrect.');
+ if(!Array.isArray(event.loot)||!event.loot.length)throw Error('Loot de coffre manquant.');
  const approved=new Set(server.restartClasses||[]);
  if(!approved.has(event.containerClass)||event.loot.some(l=>!approved.has(l.className)))throw Error('Classes DayZ non validées sur ce serveur.');
- return {containerClass:event.containerClass,items:draw(event.loot),serverId:server.id,map:server.map,capacityVerified:false,spawnVerified:false};
+ return {containerClass:event.containerClass,items:draw(event.loot),serverId:server.id,map:server.map,capacityVerified:false,spawnVerified:false,readyForAutomaticRestart:false};
 }
 module.exports={draw,prepareDraw};
