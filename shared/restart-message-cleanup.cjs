@@ -8,7 +8,7 @@ function isRestart(message,botId){
 function isPanel(m){return /RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i.test([m.content||'',...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' '));}
 async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
  if(!channel?.messages?.fetch||!botId)throw Error('Canal ou identité du bot manquant');
- let before,removed=0,failed=0,found=0,scanned=0;const cutoff=now-10*60*1000;
+ let before,removed=0,failed=0,found=0,scanned=0,keptPanel=false;const cutoff=now-10*60*1000;
  // Traverse older pages; the previous implementation only inspected the latest 100 messages.
  for(let page=0;page<20;page++){
   const messages=await channel.messages.fetch({limit:Math.min(100,Math.max(1,limit)),...(before?{before}:{})});
@@ -25,10 +25,7 @@ async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
    try{
     if(obsolete&&m.pinned)await m.unpin();
     // Keep the newest restart panel, even if it is older than ten minutes.
-    if(obsolete&&isPanel(m)){
-     const newer=rows.some(x=>x.id!==m.id&&x.createdTimestamp>m.createdTimestamp&&isRestart(x,botId)&&isPanel(x));
-     if(!newer)continue;
-    }
+    if(obsolete&&isPanel(m)&&!keptPanel){keptPanel=true;continue;}
     await m.delete();removed++;
    }catch(e){failed++;console.warn('RSS restart cleanup failed',m.id,e.code||e.message);}
   }
