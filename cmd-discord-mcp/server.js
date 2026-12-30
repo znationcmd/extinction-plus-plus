@@ -4596,10 +4596,10 @@ async function mirrorJobUpdate(id,patch){
 async function runMirrorJob(jobId,auth){
   if(mirrorRunning.has(jobId))return;mirrorRunning.add(jobId);
   const summary={guilds:0,fullGuilds:0,shellGuilds:0,channels:0,messages:0,bots:0,integrations:0,webhooks:0,errors:[]};
+  try{
   const savedJob=await pool.query("SELECT progress FROM cmd_discord_mirror_jobs WHERE id=$1",[jobId]);
   const cleanChannels={...(savedJob.rows[0]?.progress?.cleanChannels||{})};
   const resumePages={...(savedJob.rows[0]?.progress?.resumePages||{})};
-  try{
     await mirrorJobUpdate(jobId,{status:"running",progress:{stage:"profile",label:"Synchronisation du profil lié"}});
     await mirrorIdentityProfile(auth);
     const managed=await allManagedGuilds(auth),guilds=managed.guilds||[];summary.guilds=guilds.length;
@@ -4636,7 +4636,7 @@ async function runMirrorJob(jobId,auth){
         const channels=[...channelMap.values()];summary.channels+=channels.length;
         for(let ci=0;ci<channels.length;ci++){
           const ch=channels[ci];let before="",lastBefore=null,pages=0,contentWarning=false;
-          // Only skip historical pages after a previous clean, completed scan of this channel.
+          // Skip historical pages after a completed scan; inaccessible content is reported separately.
           const checkpoint=await pool.query("SELECT progress FROM cmd_discord_mirror_jobs WHERE user_id=$1 AND status='complete' AND id<>$2 AND progress->'cleanChannels' ? $3 ORDER BY completed_at DESC LIMIT 1",[String(auth.user.id),jobId,String(ch.id)]);
           const prior=checkpoint.rows[0]?.progress?.cleanChannels?.[String(ch.id)];
           const cutoff=typeof prior==="string"&&/^\d{15,22}$/.test(prior)?BigInt(prior):null;
@@ -4674,7 +4674,7 @@ async function runMirrorJob(jobId,auth){
             await pool.query("UPDATE cmd_discord_mirror_jobs SET progress=progress||$2::jsonb WHERE id=$1",[jobId,JSON.stringify({cleanChannels,resumePages})]);
             await new Promise(r=>setTimeout(r,80));
           }
-          if(finished&&!contentWarning&&(newest||prior))cleanChannels[String(ch.id)]=newest||prior;
+          if(finished&&(newest||prior))cleanChannels[String(ch.id)]=newest||prior;
           delete resumePages[String(ch.id)];
           await pool.query("UPDATE cmd_discord_mirror_jobs SET progress=progress||$2::jsonb WHERE id=$1",[jobId,JSON.stringify({cleanChannels,resumePages})]);
         }
