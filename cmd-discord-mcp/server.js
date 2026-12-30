@@ -2736,6 +2736,7 @@ async function sendFriendRequest(auth,input){
   await pool.query(`INSERT INTO cmd_friend_requests(id,requester_user_id,target_user_id,status)
     VALUES($1,$2,$3,'pending')
     ON CONFLICT(requester_user_id,target_user_id) DO UPDATE SET status='pending',updated_at=NOW()`,[id,me,other]);
+  notifyUsers([other],{kind:"friend",title:"Nouvelle demande d’ami",body:String(auth.user.displayName||auth.user.name||"CMD Sphere")+" souhaite t’ajouter en ami.",href:"/messages",senderId:me});
   return {ok:true,pending:true,user:target};
 }
 async function respondFriendRequest(auth,input){
