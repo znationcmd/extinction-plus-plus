@@ -156,6 +156,7 @@ async function publishXboxPcShop(){
  console.log('SHOP Xbox/PC publié dans '+channel.id);
 }
 client.once('clientReady', () => {
+  require('./shared/restart-message-cleanup.cjs').start({client,channelIds:String(process.env.RSS_RESTART_CHANNEL_IDS||'').split(',').map(s=>s.trim())});
   let cmdDayzVoteBusy=false;
   async function cmdDayzVotePanel(){
     if(cmdDayzVoteBusy)return;cmdDayzVoteBusy=true;
