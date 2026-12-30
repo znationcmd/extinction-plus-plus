@@ -204,6 +204,7 @@ client.once('clientReady', () => {
 client.on('shardDisconnect',()=>{if(process.send)process.send({type:'discordReady',ready:false});});
 client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',ready:true});});
 
+client.on('messageCreate',message=>require('./shared/treasure-claims.cjs').message(message,{loadDb,saveDb}).catch(e=>console.warn('RSS treasure claim',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/dayz-entertainment').message(message).catch(e=>console.warn('RSS riddle answer',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
