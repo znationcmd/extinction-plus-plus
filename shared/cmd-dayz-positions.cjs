@@ -65,6 +65,20 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
 async function scan(db,s,g,previous,dep={}){
  const files=dep.files||require('./game-files'),live=dep.live||require('../dashboard/lib/live-events.cjs'),now=Date.now();let ftp;
  let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
+ if(apiToken&&target(s)?.key==='nasdara'&&reported.length){
+  // The metadata can lag behind the actual log directory. Discover newer ADM names via the file-server API.
+  const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
+  const dirs=[...new Set(reported.map(p=>path.dirname(p)))];
+  for(const dir of dirs.slice(0,3)){try{
+   const response=await api.request('/services/'+service+'/gameservers/file_server/list?dir='+encodeURIComponent(dir),{signal:AbortSignal.timeout(8000)});
+   const data=response.data||{}, raw=data.entries||data.files||data.list||data.directory?.entries||[];
+   const entries=Array.isArray(raw)?raw:Object.values(raw);
+   const names=entries.map(e=>typeof e==='string'?e:e?.name||e?.path||e?.file).filter(n=>typeof n==='string'&&/^[^/\\]+\.ADM$/i.test(path.basename(n))&&!n.includes('..'));
+   for(const name of names)reported.push(path.join(dir,path.basename(name)));
+   console.log('RSS NASDARA API directory '+dir+' ADM='+JSON.stringify(names.map(n=>path.basename(n)).sort().slice(-8))+' keys='+Object.keys(data).join(','));
+  }catch(e){console.warn('RSS NASDARA API directory unavailable '+dir);}}
+  reported=[...new Set(reported)];
+ }
  if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
