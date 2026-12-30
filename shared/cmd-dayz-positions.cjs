@@ -14,12 +14,26 @@ function logCandidates(g){
  return [...new Set(roots)].slice(0,12);
 }
 async function discover(ftp,s,reported=[]){
- for(const candidate of reported){try{if(Number.isSafeInteger(await ftp.size(candidate)))return candidate}catch{}}
-
- if(s.logPath&&/\.adm$/i.test(s.logPath))return s.logPath;
+ // Nitrado may report an old 124-byte ADM file. Compare it with the live FTP directory.
+ const candidates=new Set(reported);
+ if(s.logPath&&/\.adm$/i.test(s.logPath))candidates.add(s.logPath);
  const roots=s.logDirectory?[s.logDirectory]:['/'];let found=[],seen=new Set(),pending=roots.map(p=>[p,0]);
- while(pending.length&&seen.size<18){const [dir,depth]=pending.shift();if(seen.has(dir))continue;seen.add(dir);let list;try{list=await ftp.list(dir)}catch{continue;}for(const f of list){if(!f.name||f.name==='.'||f.name==='..'||f.name.includes('/')||f.name.includes('\\'))continue;const remote=path.join(dir,f.name);if(f.isFile&&/\.adm$/i.test(f.name))found.push({remote,mtime:f.modifiedAt?.getTime()||0,name:f.name});else if(!s.logDirectory&&f.isDirectory&&depth<3&&(/dayz|logs?|config|profiles|noftp|games/i.test(f.name)||depth===0&&f.name==='server'))pending.push([remote,depth+1]);}}
- found.sort((a,b)=>b.mtime-a.mtime||b.name.localeCompare(a.name));return found[0]?.remote;
+ while(pending.length&&seen.size<35){
+  const [dir,depth]=pending.shift();if(seen.has(dir))continue;seen.add(dir);
+  let list;try{list=await ftp.list(dir)}catch{continue;}
+  for(const f of list){
+   if(!f.name||f.name==='.'||f.name==='..'||f.name.includes('/')||f.name.includes('\\'))continue;
+   const remote=path.join(dir,f.name);
+   if(f.isFile&&/\.adm$/i.test(f.name))found.push({remote,mtime:f.modifiedAt?.getTime()||0,size:Number(f.size)||0});
+   else if(!s.logDirectory&&f.isDirectory&&depth<5&&(/dayz|logs?|config|profiles|noftp|games|server/i.test(f.name)||depth<2))pending.push([remote,depth+1]);
+  }
+ }
+ for(const remote of candidates){
+  if(found.some(f=>f.remote===remote))continue;
+  try{const size=await ftp.size(remote);if(Number.isSafeInteger(size))found.push({remote,mtime:0,size});}catch{}
+ }
+ found.sort((a,b)=>Number(b.mtime>0)-Number(a.mtime>0)||b.mtime-a.mtime||Number(b.size>124)-Number(a.size>124)||b.size-a.size);
+ return found[0]?.remote;
 }
 function safeDownloadUrl(raw){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&['nitrado.net','nitra.do','nitrado.com'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d))?u.href:null}catch{return null}}
 async function rangeBody(r,max=2*1024*1024){const reader=r.body?.getReader();if(!reader)return Buffer.alloc(0);let bytes=0,parts=[];try{for(;;){const x=await reader.read();if(x.done)break;bytes+=x.value.length;if(bytes>max)throw Error('Range too large');parts.push(Buffer.from(x.value));}return Buffer.concat(parts)}finally{await reader.cancel().catch(()=>{});}}
