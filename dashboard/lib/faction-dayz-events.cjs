@@ -2,6 +2,20 @@
 const model=require('./faction-fiche.cjs');
 const crypto=require('node:crypto');
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
+function nearestSettlement(db,map,x,z){
+ if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+ const collections=[db.dayzSettlements?.[map],db.mapSettlements?.[map],db.rssMapSettlements?.[map]];
+ const places=collections.find(Array.isArray);
+ if(!places?.length)return null;
+ let best=null;
+ for(const p of places){
+  const px=Number(p.x),pz=Number(p.z),name=String(p.name||p.label||'').trim();
+  if(!name||!Number.isFinite(px)||!Number.isFinite(pz))continue;
+  const distance=Math.hypot(x-px,z-pz);
+  if(!best||distance<best.distance)best={name,distance};
+ }
+ return best;
+}
 function playerDescription(db,s,e,now){
  const actor=e.actors?.[0];
  const cached=(db.livePlayers||[]).find(p=>p.guildId===s.guildId&&p.serverId===s.id&&p.uid===e.playerUid);
@@ -13,6 +27,7 @@ function playerDescription(db,s,e,now){
  if(Number.isFinite(x)&&Number.isFinite(z)){
   description+='\n📍 **Position du joueur** : X '+x.toFixed(1)+' / Z '+z.toFixed(1)+(Number.isFinite(y)?' / Altitude '+y.toFixed(1):'');
   const url=model.locationUrl(map,{x,z});
+  const nearest=nearestSettlement(db,map,x,z);if(nearest)description+='\n🏘️ **Ville ou village le plus proche** : '+nearest.name+' ('+Math.round(nearest.distance)+' m)';
   if(url)description+='\n[Voir sur iZurvive]('+url+')';
   if(!Number.isFinite(actor?.x))description+='\n*Dernière position connue (journal ADM)*';
  }else description+='\n📍 Position indisponible dans les logs ADM';
