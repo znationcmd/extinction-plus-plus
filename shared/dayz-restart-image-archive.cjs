@@ -3,14 +3,17 @@ const sharp=require('sharp');
 const SOURCE_MESSAGE_ID='1587795743362523189';
 const MAX_SCAN=100;
 async function findSource(client){
- const preferred=String(process.env.RSS_RESTART_IMAGE_SOURCE_CHANNEL_ID||'').trim();
- const channels=[...client.channels.cache.values()].filter(c=>c?.guild&&c?.messages?.fetch);
+ const preferred=String(process.env.RSS_RESTART_IMAGE_SOURCE_CHANNEL_ID||'1517230501360963676').trim();
+ const preferredChannel=await client.channels.fetch(preferred).catch(()=>null);
+ const channels=[preferredChannel,...client.channels.cache.values()].filter(c=>c?.guild&&c?.messages?.fetch);
  channels.sort((a,b)=>(a.id===preferred?-1:b.id===preferred?1:0));
  for(const channel of channels.slice(0,MAX_SCAN)){
   try{
    const msg=await channel.messages.fetch(SOURCE_MESSAGE_ID);
    const asset=[...msg.attachments.values()].find(a=>a.contentType?.startsWith('image/')||/\.(png|jpe?g|webp)$/i.test(a.name||''));
    if(asset?.url)return {url:asset.url,channelId:channel.id};
+   const embedImage=msg.embeds?.map(e=>e.image?.url||e.thumbnail?.url).find(Boolean);
+   if(embedImage)return {url:embedImage,channelId:channel.id};
    console.warn('RSS restart source message found without image attachment',channel.id);return null;
   }catch(e){if(e.code!==10008&&e.code!==50001&&e.code!==50013)console.warn('RSS restart image lookup',channel.id,e.code||e.message);}
  }
