@@ -50,8 +50,18 @@ async function pollPlayerFeeds({loadDb,saveDb}){
    const prev=s.rssAutoLogState;
    const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{
     const entries=lines.map((line,i)=>({id:live.digest(g+':'+s.id+':'+file+':'+offset+':'+i+':'+line),event:live.parse(line)}))
-     .filter(x=>x.event&&['connect','disconnect','position'].includes(x.event.type));
-    if(entries.length)live.apply(db,{...s,guildId:g},entries);
+     .filter(x=>x.event&&['connect','disconnect','position','construction','death','kill','suicide'].includes(x.event.type));
+    const regular=entries.filter(x=>['connect','disconnect','position','construction'].includes(x.event.type));
+    if(regular.length)live.apply(db,{...s,guildId:g},regular);
+    const rec=require('../dashboard/lib/faction-dayz-events.cjs');
+    for(const x of entries.filter(x=>['death','kill','suicide'].includes(x.event.type))){
+     db.events||=[];
+     if(db.events.some(e=>e.id===x.id))continue;
+     const now=new Date().toISOString();
+     db.events.push({...x.event,id:x.id,guildId:g,serverId:s.id,server:s.name,game:s.game,source:'dayz_adm',createdAt:now});
+     rec.record(db,{...s,guildId:g},x.event,x.id,now);
+    }
+    db.events=db.events.slice(-10000);
    }});
    const state={...next};delete state.players;
    assign(db,g,s.id,{rssAutoLogState:state});
