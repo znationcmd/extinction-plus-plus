@@ -47,7 +47,7 @@ async function pollPlayerFeeds({loadDb,saveDb}){
  for(const s of targetServers(db,g)){
   if(!s.rssDayzFeeds?.playerChannelId)continue;
   try{
-   const prev=s.rssFastLogState||s.rssAutoLogState;
+   const prev=s.rssFastLogState||null;
    const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{
     const entries=lines.map((line,i)=>({id:live.digest(g+':'+s.id+':'+file+':'+offset+':'+i+':'+line),event:live.parse(line)}))
      .filter(x=>x.event&&['connect','disconnect','position','construction','death','kill','suicide'].includes(x.event.type));
@@ -66,6 +66,7 @@ async function pollPlayerFeeds({loadDb,saveDb}){
    const state={...next};delete state.players;
    assign(db,g,s.id,{rssFastLogState:state});
    await saveDb(db);
+   if(!prev||prev.status!==state.status||Date.now()-Date.parse(s.rssFastLastReportAt||0)>300000)console.log('RSS player feed '+pos.target(s).key+' scan status='+state.status+' file='+Boolean(state.file)+' offset='+Number(state.offset||0)+' adm='+Boolean(state.reportedAdm));
   }catch(e){console.error('RSS player feed '+pos.target(s).key+' failed:',e?.stack||e?.message||String(e));}
  }
 }
