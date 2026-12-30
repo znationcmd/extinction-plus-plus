@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {start,handle}=require('../shared/cmd-pass-panels');
-const {build}=require('../shared/cmd-dayz-passes.cjs');
+const {build,buildPortal}=require('../shared/cmd-dayz-passes.cjs');
 const guild='123456789012345',user='987654321098765';
 const levels=[{id:'one',level:1,xp:100,reward:0,game:'dayz_ps'},{id:'two',level:2,xp:200,reward:0,game:'dayz_ps'},{id:'sakhal-3',level:3,xp:300,reward:0,game:'dayz_ps',serverId:'s'},{id:'nasdara-4',level:4,xp:400,reward:0,game:'dayz_ps',serverId:'n'}];
 function fixture(){return {guilds:{[guild]:{servers:[{id:'s',ip:'95.156.250.108',port:11900},{id:'n',ip:'95.156.224.175',port:10800}],progress:{[user]:{xp:10800,claimed:['one'],scopes:{'dayz_ps:s':{xp:150},'dayz_ps:n':{xp:350},'dayz_ps:':{xp:9999}},seasons:{past:{xp:350,scopes:{'dayz_ps:s':{xp:200},'dayz_ps:n':{xp:50},'dayz_ps:':{xp:100}},claimed:[]}}}}}},battlepasses:{[guild]:{levels}},playerLinks:[{guildId:guild,userId:user,serverId:'s',verified:true,uid:'x'},{guildId:guild,userId:user,serverId:'n',verified:true,uid:'y'}]};}
@@ -15,6 +15,11 @@ test('map view only counts server-scoped XP, does not count global rewards as ma
  assert.equal(s.tracks.battle.progress.level,3);assert.equal(n.tracks.battle.progress.level,4);
  assert.deepEqual(s.tracks.battle.progress.unlocked,[]);
  assert.equal(build(db,guild,user).tracks.battle.progress.xp,10499);
+ const portal=buildPortal(db,guild,user);
+ assert.equal(portal.tracks.sakhal.progress.xp,s.tracks.battle.progress.xp);
+ assert.equal(portal.tracks.nasdara.progress.xp,n.tracks.battle.progress.xp);
+ assert.equal(portal.tracks.sakhal.id,'playstation-battle-sakhal');
+ assert.ok(portal.tracks.season);
 });
 test('migration reuses battle and season messages, creates exactly one new map message, and never duplicates',async()=>{
  const oldGuild=process.env.GUILD_ID;process.env.GUILD_ID=guild;

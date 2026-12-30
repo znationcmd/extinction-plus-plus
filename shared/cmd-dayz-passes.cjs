@@ -41,6 +41,14 @@ function build(db,guild,user,now=Date.now(),onlyMap=null){
  }
  return {platform:'playstation',authenticated:!!user,progressConnected:!!user,progressReason:user?null:'login',verifiedMaps:[...new Set(linked)],tracks:{battle:track('battle',bp,!(bp.seasons||[]).length,100),season:track('season',selected,!!season,50)}};
 }
+function buildPortal(db,guild,user,now=Date.now()){
+ const data=build(db,guild,user,now);
+ for(const [key,map] of [['sakhal','Sakhal'],['nasdara','Nasdara']]){
+  const scoped=build(db,guild,user,now,map).tracks.battle;
+  data.tracks[key]={...scoped,id:'playstation-battle-'+key,title:'Pass de combat '+map,map};
+ }
+ return data;
+}
 async function http(req,res,readDb){
  const u=new URL(req.url,'http://localhost');if(u.pathname!=='/api/cmd/dayz-passes')return false;
  const send=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));return true};
@@ -48,6 +56,6 @@ async function http(req,res,readDb){
  if(u.searchParams.get('platform')!=='playstation')return send(400,{error:'Plateforme non raccordée'});
  const user=u.searchParams.get('discordId')||'',guild=String(process.env.GUILD_ID||'');
  if((user&&!/^\d{15,22}$/.test(user))||!/^\d{15,22}$/.test(guild))return send(400,{error:'Identité invalide'});
- try{const db=await readDb();if(!db)return send(503,{error:'Base indisponible'});return send(200,build(db,guild,user));}catch{return send(503,{error:'Pass indisponibles'});}
+ try{const db=await readDb();if(!db)return send(503,{error:'Base indisponible'});return send(200,buildPortal(db,guild,user));}catch{return send(503,{error:'Pass indisponibles'});}
 }
-module.exports={http,build};
+module.exports={http,build,buildPortal};
