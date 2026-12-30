@@ -59,8 +59,8 @@
    }catch{}
  }
  async function syncBadge(){
-   if(document.visibilityState!=="visible"||typeof navigator.setAppBadge!=="function")return;
-   try{const r=await fetch("/api/unread-summary",{cache:"no-store"});if(!r.ok)return;const d=await r.json();const n=Math.max(0,Number(d.total)||0);if(n)await navigator.setAppBadge(n);else if(navigator.clearAppBadge)await navigator.clearAppBadge();else await navigator.setAppBadge(0)}catch{}
+   if(document.visibilityState!=="visible"||typeof navigator.setAppBadge!=="function"||Date.now()<(window.__cmdBadgeTestUntil||0))return;
+   try{const r=await fetch("/api/unread-summary",{cache:"no-store"});if(!r.ok)return;const d=await r.json();const n=Math.max(0,Number(d.total)||0);if(Date.now()<(window.__cmdBadgeTestUntil||0))return;if(n)await navigator.setAppBadge(n);else if(navigator.clearAppBadge)await navigator.clearAppBadge();else await navigator.setAppBadge(0)}catch{}
  }
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){void check();void syncBadge()}});
  check();setInterval(check,4000);syncBadge();setInterval(syncBadge,10000);
