@@ -1,20 +1,40 @@
 'use strict';
-const RESTART=/RSS RESTART (?:NASDARA|SAKHAL)|redémarre bientôt|redémarre dans|redémarrage prévu/i;
+const RESTART=/RSS RESTART (?:NASDARA|SAKHAL)|redémarre bientôt|redémarre dans|redémarrage prévu|RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i;
 function isRestart(message,botId){
  if(!message||message.author?.id!==botId)return false;
  const body=[message.content||'',...(message.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' ');
  return RESTART.test(body);
 }
-async function cleanChannel(channel,botId,{keep=1,limit=100}={}){
+function isPanel(m){return /RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i.test([m.content||'',...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' '));}
+async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
  if(!channel?.messages?.fetch||!botId)throw Error('Canal ou identité du bot manquant');
- const messages=await channel.messages.fetch({limit:Math.min(100,Math.max(1,limit))});
- const matches=[...messages.values()].filter(m=>isRestart(m,botId)).sort((a,b)=>b.createdTimestamp-a.createdTimestamp);
- const now=Date.now();
- let removed=0,failed=0;
- for(const m of matches.filter(m=>now-m.createdTimestamp>10*60*1000)){
-  try{if(m.pinned)await m.unpin();await m.delete();removed++;}catch(e){failed++;console.warn('RSS restart cleanup failed',m.id,e.code||e.message);}
+ let before,removed=0,failed=0,found=0,scanned=0;const cutoff=now-10*60*1000;
+ // Traverse older pages; the previous implementation only inspected the latest 100 messages.
+ for(let page=0;page<20;page++){
+  const messages=await channel.messages.fetch({limit:Math.min(100,Math.max(1,limit)),...(before?{before}:{})});
+  if(!messages.size)break;
+  const rows=[...messages.values()].sort((a,b)=>b.createdTimestamp-a.createdTimestamp);
+  before=rows.at(-1).id;scanned+=rows.length;
+  for(const m of rows){
+   if(m.createdTimestamp>=cutoff)continue;
+   // Discord's channel-pins-add system messages (type 6) are not bot authored.
+   const pinNotice=m.type===6||m.type==='ChannelPinnedMessage';
+   const obsolete=isRestart(m,botId);
+   if(!pinNotice&&!obsolete)continue;
+   found++;
+   try{
+    if(obsolete&&m.pinned)await m.unpin();
+    // Keep the newest restart panel, even if it is older than ten minutes.
+    if(obsolete&&isPanel(m)){
+     const newer=rows.some(x=>x.id!==m.id&&x.createdTimestamp>m.createdTimestamp&&isRestart(x,botId)&&isPanel(x));
+     if(!newer)continue;
+    }
+    await m.delete();removed++;
+   }catch(e){failed++;console.warn('RSS restart cleanup failed',m.id,e.code||e.message);}
+  }
+  if(rows.length<Math.min(100,Math.max(1,limit)))break;
  }
- return {found:matches.length,removed,failed};
+ return {found,removed,failed,scanned};
 }
 function start({client,channelIds=[],intervalMs=15*60*1000}){
  if(!client?.user?.id)throw Error('Bot non connecté');
