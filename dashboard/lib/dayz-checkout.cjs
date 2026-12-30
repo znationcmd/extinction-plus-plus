@@ -31,7 +31,7 @@ function checkout(db,{guildId:g,userId:u,roles=[],staff=false,itemId,quantity,ex
  if(staff){const free=staffShop.freeOrder(ordered,role,u);ordered=free.item;audit=free.audit;}
  if(!Number.isSafeInteger(ordered.price)||ordered.price<0)fail('Prix total invalide.');
  if(expectedTotal!=null&&expectedTotal!==ordered.price||expectedUnitPrice!=null&&expectedUnitPrice!==ordered.unitPrice)fail('Le prix a changé. Recharge le catalogue avant de confirmer.',409);
- if(server.game==='dayz_ps'&&!(current.trial&&staff&&role&&Number.isSafeInteger(x)&&Number.isSafeInteger(z)))require('./dayz-reward-orders.cjs').verifiedLink(db,g,server.id,u);
+ if(server.game==='dayz_ps'&&!(Number.isFinite(x)&&Number.isFinite(z)))require('./dayz-reward-orders.cjs').verifiedLink(db,g,server.id,u);
  let prepared,chosen;
  if(item.cmdVehicle&&item.deliveryMode===vehicles.MODE){
    if(source==='web'&&x===null)fail('Choisis le point de réapparition sur la carte.');
