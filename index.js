@@ -272,6 +272,15 @@ client.on('interactionCreate', async interaction => {
     const db = await loadDb();
     const scope=require('./dashboard/lib/dayz-scope.cjs');const catalogUI=require('./shared/cmd-shop-ui');const catalog=require('./dashboard/lib/cmd-shop.cjs');
     const catalogBuy=interaction.isButton()&&/^(cmdshop|adminshop):buy:/.test(shopControl);
+    if(staffMode&&interaction.guild&&db.guilds?.[interaction.guildId]&&!db.guilds[interaction.guildId].cmdStaffRoleSetup20261230){
+      const ids=['1389520102646481006','1446583190432124948','1397099987258576949'];
+      const roles=await interaction.guild.roles.fetch();
+      if(ids.every(id=>roles.has(id)&&!roles.get(id).managed&&id!==interaction.guildId)){
+        for(const id of ids)adminShop.setRole(db,interaction.guildId,roles.get(id),true,interaction.guild.ownerId);
+        db.guilds[interaction.guildId].cmdStaffRoleSetup20261230=true;await saveDb(db);
+        console.log('CMD STAFF ROLES AUTHORIZED '+interaction.guildId);
+      }
+    }
     const staffRole=staffMode?adminShop.accessRole(db,interaction.guildId,adminShop.memberRoles(interaction.member)):null;
     if(staffMode&&!staffRole){const deny={content:'Accès refusé : aucun rôle autorisé au shop staff de ce Discord.',ephemeral:true};if(interaction.deferred)return staffControl&&!catalogBuy?interaction.followUp(deny):interaction.editReply({content:deny.content});return interaction.reply(deny);}
     if(staffControl&&shopControl.startsWith('adminshop:qty:'))return catalogUI.openQuantity(interaction,true);
