@@ -63,16 +63,16 @@ function start({client,loadDb,saveDb}){let busy=false;
  // Lightweight RSS player feed, independent of shop/maintenance cycles.
  let playerBusy=false;
  async function playerTick(){
-  if(playerBusy||busy)return;playerBusy=true;let conn;
+  if(playerBusy)return;playerBusy=true;let conn;
   try{
    if(process.env.DATABASE_URL){
     conn=await(await appStore.ready()).connect();
-    if(!(await conn.query('SELECT pg_try_advisory_lock(221100,1704) AS locked')).rows[0].locked)return;
+    if(!(await conn.query('SELECT pg_try_advisory_lock(221100,1705) AS locked')).rows[0].locked)return;
    }
    await require('./rss-dayz').pollPlayerFeeds({loadDb,saveDb});
    await deliver({client,loadDb,saveDb});
   }catch(e){console.warn('Fast RSS player feed unavailable:',e.code||e.name||'error');}
-  finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});conn.release();}playerBusy=false;}
+  finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1705)').catch(()=>{});conn.release();}playerBusy=false;}
  }
  const playerTimer=setInterval(playerTick,1000);playerTimer.unref();
  return timer;
