@@ -79,13 +79,17 @@ async function transact(file,mutate){
   const c=await (await ready()).connect();
   try{
     await c.query('BEGIN');
+    await c.query("SET LOCAL lock_timeout = '5s'");
+    await c.query("SET LOCAL statement_timeout = '15s'");
+    console.info('SHOP CHECKOUT database lock requested');
     const state=(await c.query("SELECT data FROM extinction_app_state WHERE id='main' FOR UPDATE")).rows[0]?.data;
     if(!state)throw Object.assign(new Error('Stockage non initialisé.'),{status:503});
+    console.info('SHOP CHECKOUT database lock acquired');
     const result=mutate(state);
     if(result&&typeof result.then==='function')throw Error('Transaction synchrone requise.');
     factionFlags.assertUnique(state.factions);
     await c.query("UPDATE extinction_app_state SET data=$1, updated_at=NOW() WHERE id='main'",[JSON.stringify(state)]);
-    await c.query('COMMIT');return result;
-  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
+    await c.query('COMMIT');console.info('SHOP CHECKOUT database committed');return result;
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});if(['55P03','57014'].includes(e.code))throw Object.assign(Error('Stockage temporairement occupé. Réessaie avec le même panier.'),{status:503,code:e.code});throw e;}finally{c.release();}
 }
 module.exports={read,write,merge,identity,ready,transact};
