@@ -158,6 +158,20 @@ const commands = [
       .addIntegerOption(o => o.setName('z').setDescription('Coordonnée Z livraison').setRequired(false))
       .addNumberOption(o => o.setName('y').setDescription('Altitude Y exacte pour DayZ au redémarrage').setRequired(false))),
 
+  new SlashCommandBuilder().setName('shop-admin').setDescription('Shop staff DayZ à 0 € — rôles autorisés par Discord')
+    .addSubcommand(s=>s.setName('catalogue').setDescription('Ouvrir le catalogue staff privé'))
+    .addSubcommand(s=>s.setName('autoriser').setDescription('Propriétaire / admin Discord : autoriser un rôle du staff')
+      .addRoleOption(o=>o.setName('role').setDescription('Rôle autorisé à commander gratuitement').setRequired(true)))
+    .addSubcommand(s=>s.setName('retirer-role').setDescription('Propriétaire / admin Discord : retirer l’accès à un rôle')
+      .addRoleOption(o=>o.setName('role').setDescription('Rôle à retirer').setRequired(true)))
+    .addSubcommand(s=>s.setName('roles').setDescription('Propriétaire / admin Discord : voir les rôles autorisés'))
+    .addSubcommand(s=>s.setName('acheter').setDescription('Commander un article staff à 0 €')
+      .addStringOption(o=>o.setName('id').setDescription('ID de l’article du catalogue').setRequired(true))
+      .addIntegerOption(o=>o.setName('quantite').setDescription('Nombre de lots').setMinValue(1).setMaxValue(100))
+      .addIntegerOption(o=>o.setName('x').setDescription('Coordonnée X livraison'))
+      .addIntegerOption(o=>o.setName('z').setDescription('Coordonnée Z livraison'))
+      .addNumberOption(o=>o.setName('y').setDescription('Altitude Y si requise par la carte'))),
+
   new SlashCommandBuilder().setName('vehicule').setDescription('Suivre les commandes de véhicules DayZ')
     .addSubcommand(s=>s.setName('commandes').setDescription('Mes commandes (admin : sélectionner un joueur)')
       .addUserOption(o=>o.setName('joueur').setDescription('Joueur à consulter (admin uniquement)'))

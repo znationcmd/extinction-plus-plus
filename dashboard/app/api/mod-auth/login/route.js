@@ -23,7 +23,8 @@ export async function GET(req) {
     const url = new URL('https://discord.com/oauth2/authorize');
     url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: isDayz?'identify':'identify guilds guilds.members.read', state }).toString();
     const res = NextResponse.redirect(url);
-    const returnTo=requestUrl.searchParams.get('next')==='groups'?'/groups':'/select-discord';
+    const staffGuild=requestUrl.searchParams.get('guildId');
+    const returnTo=requestUrl.searchParams.get('next')==='shop-admin'&&/^\d{15,22}$/.test(staffGuild||'')?'/shop-admin?guildId='+staffGuild:requestUrl.searchParams.get('next')==='groups'?'/groups':'/select-discord';
     res.cookies.set(bridge==='https://cmd-ark-portail-production.up.railway.app'?'cmd_ark_discord_oauth':'extinction_mod_oauth', seal({ typ: 'discord_login', state, returnTo, bridgeTarget:bridge, bridgeState:bridgeState||null, expires: 0 }), { ...cookieOptions });
     return res;
   } catch(e) { return failure(e); }

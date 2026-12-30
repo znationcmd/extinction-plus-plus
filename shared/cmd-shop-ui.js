@@ -40,18 +40,20 @@ function detail(db,g,m,c,p,id,qty=1){
  if(state.available&&!item.cmdVehicle)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir un point, ouvre le shop web ; sur les cartes au sol validées, seuls X et Z sont nécessaires.'});
  return {embeds:[em],components:[row(...controls)],allowedMentions:{parse:[]}};
 }
-async function openQuantity(i){const [,action,m,c,p,itemId]=(i.customId||'').split(':');if(!i.guildId||action!=='qty'||!/^cmd-[a-f0-9]{18}$/.test(itemId||'')||!/^([01]|[a-f0-9]{12})$/.test(m||'')||![c,p].every(x=>/^\d+$/.test(x||'')))throw Error('Sélection invalide.');await i.showModal(new Modal().setCustomId('cmdshop:qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots, selon article)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;}
+async function openQuantity(i,staff=false){const [,action,m,c,p,itemId]=(i.customId||'').split(':');if(!i.guildId||action!=='qty'||!/^cmd-[a-f0-9]{18}$/.test(itemId||'')||!/^([01]|[a-f0-9]{12})$/.test(m||'')||![c,p].every(x=>/^\d+$/.test(x||'')))throw Error('Sélection invalide.');await i.showModal(new Modal().setCustomId((staff?'adminshop:':'cmdshop:')+'qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots, selon article)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;}
 const update=(i,payload)=>i.deferred?i.editReply(payload):i.update(payload);
-async function handle(i,db,url){
- if(!i.guildId)return false;const id=i.customId||'',g=i.guildId;
+function staffPayload(payload){return {...payload,embeds:payload.embeds.map(e=>{const d=e.toJSON();return {...d,title:('STAFF · 0 € — '+d.title).slice(0,256),description:d.description?.replaceAll('/shop buy','/shop-admin acheter'),fields:d.fields?.map(f=>({...f,value:f.value.replaceAll('/shop buy','/shop-admin acheter')}))};}),components:payload.components.map(r=>{const d=r.toJSON();return {...d,components:d.components.map(c=>c.custom_id?.startsWith('cmdshop:')?{...c,custom_id:c.custom_id.replace(/^cmdshop:/,'adminshop:')}:c)};})};}
+async function handle(i,db,url,staff=false){
+ if(!i.guildId)return false;const id=staff?(i.customId||'').replace(/^adminshop:/,'cmdshop:'):i.customId||'',g=i.guildId;
+ const respond=payload=>update(i,staff?staffPayload(payload):payload);
  if(id==='panel_shop'&&list(db,g).length){await i.reply({...root(db,g,url),ephemeral:true});return true;}
  if(!id.startsWith('cmdshop:')||id.startsWith('cmdshop:buy:'))return false;
  const [,action,m,c,p,itemId]=id.split(':');let payload;
- if(action==='qty')return openQuantity(i);
- if(action==='qtysubmit'){const raw=i.fields.getTextInputValue('qty');if(!/^\d{1,3}$/.test(raw))throw Error('Quantité invalide.');payload=detail(db,g,m,Number(c),Number(p),itemId,Number(raw));await update(i,payload);return true;}
- if(action==='vehicles'){const cat=catalog.categories.indexOf('Véhicules');payload=page(db,g,m,cat,0);await update(i,payload);return true;}
+ if(action==='qty')return openQuantity(i,staff);
+ if(action==='qtysubmit'){const raw=i.fields.getTextInputValue('qty');if(!/^\d{1,3}$/.test(raw))throw Error('Quantité invalide.');payload=detail(db,g,m,Number(c),Number(p),itemId,Number(raw));await respond(payload);return true;}
+ if(action==='vehicles'){const cat=catalog.categories.indexOf('Véhicules');payload=page(db,g,m,cat,0);await respond(payload);return true;}
  if(action==='platform')payload=platformPage(db,g,m,c);else if(action==='choose')payload=groups(db,g,i.values?.[0]);else if(action==='home')payload=root(db,g,url);else if(action==='map')payload=groups(db,g,m);else if(action==='category')payload=page(db,g,m,Number(i.values?.[0]),0);else if(action==='page')payload=page(db,g,m,Number(c),Number(p));else if(action==='item')payload=detail(db,g,m,Number(c),Number(p),i.values?.[0]);else throw Error('Action inconnue.');
- await update(i,payload);return true;
+ await respond(payload);return true;
 }
 async function publishPanel(guild,db,url){
  const g=guild.id,cfg=db.guilds?.[g];if(!cfg||!list(db,g).length)return false;
@@ -77,4 +79,4 @@ async function publishPanel(guild,db,url){
  console.log('RSS CMD shop panneau '+ch.id+'/'+msg.id+' épinglé='+Boolean(verified?.pinned));
  return true;
 }
-module.exports={root,handle,openQuantity,list,detail,page,groups,publishPanel};
+module.exports={root,staffPayload,handle,openQuantity,list,detail,page,groups,publishPanel};

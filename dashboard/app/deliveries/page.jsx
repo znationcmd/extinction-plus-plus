@@ -24,6 +24,7 @@ export default async function Page() {
               <p>Serveur : {item.serverId || '—'}</p>
 <p>Map : {item.map || '—'}</p>
 <p>Joueur : {item.userId || '—'}</p>
+{item.staffShop&&<p className="text-green-300 font-bold">Shop staff · 0 € · Rôle : {item.staffShopRoleId}</p>}
 <p>X : {item.x ?? '—'}</p>
 <p>Altitude Y : {item.y ?? '—'}</p>
 <p>Z : {item.z ?? '—'}</p>

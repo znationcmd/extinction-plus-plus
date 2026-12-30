@@ -7,7 +7,8 @@ import builtinMaps from '../lib/builtin-maps.json';
 const price = n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
 const perPage=24;
 function Picture({item}){const [broken,setBroken]=useState(false);return <div className="flex h-32 items-center justify-center rounded-xl bg-black/30">{item.imageUrl&&!broken?<img loading="lazy" src={item.imageUrl} alt={item.name} className="max-h-28 max-w-full object-contain" onError={()=>setBroken(true)}/>:<span className="text-sm text-white/60">Image indisponible</span>}</div>;}
-export default function CmdShopGrid({items,selection}){
+export default function CmdShopGrid({items,selection,staff=false}){
+ const orderCommand=staff?"/shop-admin acheter":"/shop buy";
  const platforms=selection?selection.platforms:scope.KEYS.filter(p=>items.some(i=>i.game===p));
  const [previewFailed,setPreviewFailed]=useState({});const [platform,setPlatform]=useState(''),[server,setServer]=useState('');
  const activePlatform=platforms.includes(platform)?platform:platforms[0]||'';
@@ -83,7 +84,7 @@ export default function CmdShopGrid({items,selection}){
    {item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline">Fiche objet DayZ</a>}
    {!item.cmdVehicle&&item.className&&<label className="block text-sm">Nombre de lots<input type="number" min="1" max={item.maxQuantity||1} className="input" value={quantities[item.id]??1} onChange={e=>setQuantities({...quantities,[item.id]:e.target.value===''?'':Math.max(1,Math.min(item.maxQuantity||1,Math.floor(Number(e.target.value)||1)))})}/><span>Total : {price(item.price*(Number(quantities[item.id])||1))}</span></label>}
    <button type="button" aria-pressed={selected===item.id} className={"btn w-full "+(selected===item.id?"btn-primary":"bg-white/10")} onClick={()=>{if(item.positionMap?.id!==correctMap?.id){setPoint(null);setAlt('');}setSelected(item.id);}}>{selected===item.id?"✅ Sélectionné":"Sélectionner"}</button>
-   {item.available&&selected===item.id&&<><button type="button" disabled={Boolean(point&&!validPoint)||(item.cmdVehicle&&!validXZ)||quantities[item.id]===''} className="btn btn-primary w-full" onClick={async()=>{const cmd='/shop buy id:'+item.id+' quantite:'+(Number(quantities[item.id])||1)+(validPoint?' x:'+point.x+' z:'+point.z+(item.cmdVehicle||positionMap.automaticGround?'':' y:'+Number(alt)):'');try{await navigator.clipboard.writeText(cmd);setCopied(cmd);}catch{setCopied(cmd);}}}>Copier la commande d’achat Discord</button>{copied.startsWith('/shop buy id:'+item.id+' ')&&<code className="block text-xs break-all">{copied}</code>}</>}
+   {item.available&&selected===item.id&&<><button type="button" disabled={Boolean(point&&!validPoint)||(item.cmdVehicle&&!validXZ)||quantities[item.id]===''} className="btn btn-primary w-full" onClick={async()=>{const cmd=orderCommand+' id:'+item.id+' quantite:'+(Number(quantities[item.id])||1)+(validPoint?' x:'+point.x+' z:'+point.z+(item.cmdVehicle||positionMap.automaticGround?'':' y:'+Number(alt)):'');try{await navigator.clipboard.writeText(cmd);setCopied(cmd);}catch{setCopied(cmd);}}}>Copier la commande d’achat Discord</button>{copied.startsWith(orderCommand+' id:'+item.id+' ')&&<code className="block text-xs break-all">{copied}</code>}</>}
   </article>)}
   </div>
   {!filtered.length&&<p className="card">Aucun article ne correspond à la recherche.</p>}

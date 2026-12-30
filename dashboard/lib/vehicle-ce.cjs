@@ -56,7 +56,7 @@ function cancel(db,g,id,{actorId,admin=false,note='Annulation demandée'}={}){
   const p=(db.shopPurchases||[]).find(p=>p.guildId===g&&p.id===id);
   if(p&&!p.refundedAt){
    if(p.userId!==d.userId||!Number.isSafeInteger(p.price)||p.price<0)throw Error('Commande incohérente, vérification requise.');
-   require('./economy.cjs').credit(db,g,p.userId,p.price,'Annulation véhicule avant installation '+id);
+   if(p.price>0)require('./economy.cjs').credit(db,g,p.userId,p.price,'Annulation véhicule avant installation '+id);
    p.refundedAt=new Date().toISOString();
   }
   update(db,d,{status:'cancelled',vehicleCancelledBy:actorId,vehicleCancelNote:note,vehicleCancelledAt:new Date().toISOString()});return d;
