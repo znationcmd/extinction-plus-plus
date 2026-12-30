@@ -136,6 +136,22 @@ function payload(rows){
  parts.push({type:14,divider:true,spacing:1},{type:10,content:'-# Actualisation 60 s · A2S · <t:'+Math.floor(Date.now()/1000)+':R>'});
  return {flags:32768,components:[{type:17,accent_color:0x64748b,components:parts}],allowed_mentions:{parse:[]}};
 }
+async function renderStatusChart(rows){
+ const sharp=require('sharp'),W=900,H=rows.length*250+65;
+ const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><rect width="100%" height="100%" rx="18" fill="#111820"/><g font-family="sans-serif" fill="#e5e7eb"><text x="30" y="40" font-size="24" font-weight="bold">CMD EXTINCTION | LIVE MONITOR</text>';
+ rows.forEach((r,i)=>{
+ const y=65+i*250,key=targets.target(r.s)?.key||'dayz',color=key==='sakhal'?'#64d6ff':'#ffb52e',h=statusHistory.get(String(r.s.id))||[];
+ svg+='<rect x="20" y="'+y+'" width="860" height="235" rx="12" fill="#1c2530"/><text x="40" y="'+(y+32)+'" font-size="24" fill="'+color+'">'+esc(key.toUpperCase())+'</text><text x="860" y="'+(y+32)+'" text-anchor="end" font-size="20">'+esc(r.players??'—')+'/'+esc(r.slots??'—')+' joueurs | '+esc(r.ping??'—')+' ms</text>';
+ for(const [j,field,label,max] of [[0,'players','JOUEURS',Math.max(1,r.slots||10)],[1,'ping','PING (ms)',Math.max(1,...h.map(v=>v.ping||0))]]){
+ const x=45+j*430,top=y+85,w=380,height=115;
+ svg+='<text x="'+x+'" y="'+(top-12)+'" font-size="16">'+label+'</text>';
+ for(let k=0;k<=4;k++){const gy=top+k*height/4;svg+='<path d="M'+x+' '+gy+' h'+w+'" stroke="#43505d" stroke-dasharray="4 5"/>';}
+ const pts=h.map((v,k)=>Number.isFinite(v[field])?[x+(h.length===1?w:k*w/Math.max(1,h.length-1)),top+height-Math.min(1,v[field]/max)*height]:null);
+ let run=[];const flush=()=>{if(!run.length)return;const d=run.map((p,k)=>(k?'L':'M')+p.join(' ')).join(' ');svg+='<path d="'+d+' L'+run[run.length-1][0]+' '+(top+height)+' L'+run[0][0]+' '+(top+height)+' Z" fill="'+color+'" opacity=".15"/><path d="'+d+'" stroke="'+color+'" stroke-width="3" fill="none"/>';const p=run[run.length-1];svg+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="'+color+'"/>';run=[];};for(const p of pts){if(p)run.push(p);else flush();}flush();
+ }
+ });return sharp(Buffer.from(svg+'</g></svg>')).png().toBuffer();
+}
 function isStatusMessage(m,client){
  return m?.author?.id===client.user.id&&(m.embeds?.some(e=>e.title===TITLE)||JSON.stringify(m.components||[]).includes('ÉTAT DES SERVEURS DAYZ'));
 }
@@ -147,7 +163,7 @@ async function publish(client,loadDb){
   const db=await loadDb(), list=servers(db,channel.guildId).slice(0,25), rows=[];
   for(let i=0;i<list.length;i+=5)rows.push(...await Promise.all(list.slice(i,i+5).map(s=>inspect(db,s))));
   const visible=visibleRows(rows);
-  const data=payload(visible);
+  const data=payload(visible);let files;try{const png=await renderStatusChart(visible);files=[{name:'dayz-monitor.png',data:png}];data.attachments=[{id:0,filename:'dayz-monitor.png'}];data.components[0].components.push({type:12,items:[{media:{url:'attachment://dayz-monitor.png'}}]});}catch(e){console.warn('DAYZ CHART '+e.message);}
   const route='/channels/'+channel.id+'/messages';
   if(!messageId){
    const recent=await channel.messages.fetch({limit:100});
@@ -164,10 +180,10 @@ async function publish(client,loadDb){
   }
   let raw;
   if(messageId){
-   try{raw=await client.rest.patch(route+'/'+messageId,{body:{...data,embeds:[],content:null}});}
+   try{raw=await client.rest.patch(route+'/'+messageId,{body:{...data,embeds:[],content:null},files});}
    catch(e){if(e.code!==10008)throw e;messageId=null;}
   }
-  if(!messageId){raw=await client.rest.post(route,{body:data});messageId=raw.id;}
+  if(!messageId){raw=await client.rest.post(route,{body:data,files});messageId=raw.id;}
   const verified=await client.rest.get(route+'/'+messageId);
   if(!(verified.flags&32768)||!JSON.stringify(verified.components).includes('ÉTAT DES SERVEURS DAYZ'))throw Error('Panneau non confirmé.');
   if(!verified.pinned)await channel.messages.fetch(messageId).then(m=>m.pin()).catch(()=>{});
