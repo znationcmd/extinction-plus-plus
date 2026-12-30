@@ -8,7 +8,7 @@ import {allServers,publicServer,validateServer,saveServers} from '../../../lib/s
 import premium from '../../../lib/premium.cjs';
 import {isProjectOwner} from '../../../lib/project-owner';
 // Owner configuration is sensitive: authorization remains scoped to the selected Discord.
-async function ownerAccess(id){
+export async function ownerAccess(id){
  const sess=await session(),me=await discord('/users/@me',sess.token),uid=String(me.id||'');
  const guilds=await discord('/users/@me/guilds',sess.token),guild=guilds.find(g=>String(g.id)===id);
  if(!guild||!/^\d{15,22}$/.test(uid))throw Object.assign(new Error('Identité Discord invalide.'),{status:403});
