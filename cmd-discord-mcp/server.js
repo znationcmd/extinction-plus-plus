@@ -408,6 +408,15 @@ function dashboardPage(auth,initialNativeGuilds=[]){
       add('↑ Monter',()=>{if(item.previousElementSibling)rail.insertBefore(item,item.previousElementSibling)});
       add('↓ Descendre',()=>{if(item.nextElementSibling)rail.insertBefore(item.nextElementSibling,item)});
       add('↓ Tout en bas',()=>rail.appendChild(item));
+      const handle=document.createElement('button');handle.type='button';handle.className='btn';handle.textContent='↕ Glisser pour déplacer';handle.style.touchAction='none';handle.onpointerdown=e=>{
+        e.preventDefault();e.stopPropagation();const id=e.pointerId;handle.setPointerCapture(id);item.classList.add('layout-dragging');let destination=null,before=true;
+        const move=ev=>{if(ev.pointerId!==id)return;const bounds=rail.getBoundingClientRect();if(ev.clientY<bounds.top+35)rail.scrollTop-=18;else if(ev.clientY>bounds.bottom-35)rail.scrollTop+=18;
+          const nodes=[...rail.children].filter(x=>x!==item&&x.dataset.layoutKey);destination=nodes.find(x=>ev.clientY<x.getBoundingClientRect().bottom)||nodes[nodes.length-1]||null;
+          if(destination){const r=destination.getBoundingClientRect();before=ev.clientY<r.top+r.height/2;nodes.forEach(x=>x.style.outline='');destination.style.outline='2px solid #a78bfa'}
+        };
+        const finish=ev=>{if(ev.pointerId!==id)return;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',finish);handle.removeEventListener('lostpointercapture',finish);item.classList.remove('layout-dragging');[...rail.children].forEach(x=>x.style.outline='');if(ev.type==='pointerup'&&destination){rail.insertBefore(item,before?destination:destination.nextSibling);close();void saveRailLayout()}};
+        handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);handle.addEventListener('pointercancel',finish);handle.addEventListener('lostpointercapture',finish);
+      };menu.appendChild(handle);
       const done=document.createElement('button');done.className='btn';done.textContent='Fermer';done.onclick=close;menu.appendChild(done);document.body.appendChild(menu);
     }
     const down=e=>{if(e.button!==0||pointer!==null)return;const item=e.target.closest('[data-layout-key]');if(!item||item.parentNode!==rail||e.target.closest('[data-folder-child-key]'))return;pointer=e.pointerId;startX=e.clientX;startY=e.clientY;timer=setTimeout(()=>{cancel();show(item)},450)};
