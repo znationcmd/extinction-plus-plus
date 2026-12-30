@@ -61,6 +61,7 @@ function overview(){
    '<h2>Nom du serveur</h2>'+field('','name',g.name,'required maxlength="100"'+disabled)+
    '<div class="csm-icon-picker"><div class="csm-icon-preview">'+gicon()+'</div><div><b>Icône du serveur</b><p>Choisis une photo, pince avec deux doigts pour zoomer, déplace-la et valide son cadrage.</p>'+
    '<label for="csm-icon-input" class="csm-btn">Changer la photo</label><input id="csm-icon-input" type="file" accept="image/*,.heic,.heif" hidden'+disabled+'></div></div>'+
+  '<label class="csm-field">Bannière du serveur (2 Mo maximum)<input name="serverBanner" type="file" accept="image/png,image/jpeg,image/webp,image/gif" '+disabled+'></label>'+
   '</section>'+
   '<section class="csm-discord-group"><h2>Paramètres des messages système</h2>'+
    '<p>Configure le message de bienvenue destiné aux nouveaux membres de ce serveur CMD Sphere.</p>'+
@@ -1154,7 +1155,9 @@ async function saveIdentity(e){
  e.preventDefault();if(!isNative()||!ctx.owner)return;
  const f=e.currentTarget,fd=new FormData(f);
  try{
-  const result=await request('/api/native/server-identity',{guildId:id(),name:String(fd.get('name')||'').trim(),description:String(fd.get('description')||''),iconDataUrl:newIcon||undefined,isPublic:fd.has('isPublic'),welcomeMessage:fd.has('welcomeMessage'),defaultNotifications:fd.get('defaultNotifications'),showBoostBar:fd.has('showBoostBar')});
+  const bannerFile=fd.get('serverBanner');let bannerDataUrl;
+  if(bannerFile?.size){if(bannerFile.size>2099000)throw Error('Bannière : 2 Mo maximum');bannerDataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Bannière illisible'));reader.readAsDataURL(bannerFile)})}
+  const result=await request('/api/native/server-identity',{bannerDataUrl,guildId:id(),name:String(fd.get('name')||'').trim(),description:String(fd.get('description')||''),iconDataUrl:newIcon||undefined,isPublic:fd.has('isPublic'),welcomeMessage:fd.has('welcomeMessage'),defaultNotifications:fd.get('defaultNotifications'),showBoostBar:fd.has('showBoostBar')});
   const verification=String(fd.get('verificationLevel')||'none');
   await request('/api/native/verification',{guildId:id(),level:verification},'PATCH');
   notify('Identité et vérification du serveur CMD Sphere enregistrées.');newIcon=null;await update();
