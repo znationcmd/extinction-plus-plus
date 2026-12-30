@@ -3,7 +3,9 @@ import VehicleCE from '../../components/VehicleCE';
 import CmdShopGrid from '../../components/CmdShopGrid';
 import DayZShopCatalog from '../../components/DayZShopCatalog';
 import catalog from '../../lib/dayz-shop-catalog.cjs';
-import {readDb} from '../../lib/db';
+import {readDb,dbPath} from '../../lib/db';
+import appStore from '../../lib/app-store.cjs';
+import {cookies} from 'next/headers';
 import games from '../../lib/games.cjs';
 import ShopPosition from '../../components/ShopPosition';
 import ModuleEditor from '../../components/ModuleEditor';
@@ -25,12 +27,12 @@ function shopServer(server) {
 }
 
 export default async function Shop({searchParams}) {
-  const query=await searchParams;let admin=false,id=query.guildId;
+  const query=await searchParams;let admin=false,id=query.guildId||(await cookies()).get('extinction_guild')?.value||process.env.GUILD_ID;
   try{const active=await activeGuild();if(!id)id=active;admin=active===id;}catch{}
   const [shops,selection]=await Promise.all([publicShop(id),publicDayzScope(id)]);
   const db=admin?await readDb():null;
   let staffVisible=false;
-  if(/^\d{15,22}$/.test(id||'')){try{const auth=await session();const response=await fetch('https://discord.com/api/v10/users/@me/guilds/'+id+'/member',{headers:{Authorization:'Bearer '+auth.token},cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const member=await response.json();staffVisible=Boolean(staffAccess.accessRole(db||await readDb(),id,member.roles));}}catch{}}
+  if(/^\d{15,22}$/.test(id||'')){try{const auth=await session();const response=await fetch('https://discord.com/api/v10/users/@me/guilds/'+id+'/member',{headers:{Authorization:'Bearer '+auth.token},cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const member=await response.json();staffVisible=Boolean(staffAccess.accessRole(await appStore.read(dbPath()),id,member.roles));}else console.warn('STAFF SHOP membership HTTP '+response.status);}catch(e){console.warn('STAFF SHOP verification '+e.message);}}
 
   const servers=admin?[...new Map([
     ...(db.guilds?.[id]?.servers||[]), ...(db.connectedServers||[]).filter(server=>server.guildId===id)
