@@ -91,6 +91,40 @@ function start({client,loadDb,saveDb}){let busy=false;
   finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1705)').catch(()=>{});conn.release();}playerBusy=false;}
  }
  const playerTimer=setInterval(playerTick,1000);playerTimer.unref();
+ // Independent A2S notification roster; ADM remains authoritative for gameplay.
+ const rosterState=new Map();let rosterBusy=false;
+ async function rosterTick(){
+ if(rosterBusy)return;rosterBusy=true;
+ try{
+ const g=String(process.env.GUILD_ID||'');if(!g)return;
+ const db=await loadDb(), servers=require('./rss-dayz').targetServers(db,g);
+ const query=require('./dayz-status-panel').queryPlayers;
+ if(typeof query!=='function')return;
+ const snapshots=await Promise.all(servers.map(async s=>({s,q:await query(s).catch(()=>null)})));
+ for(const {s,q} of snapshots){
+ if(!s.rssDayzFeeds?.playerChannelId||!q||!Array.isArray(q.names)||q.names.length!==q.count)continue;
+ const names=q.names.filter(n=>/^[A-Za-z0-9_-]{2,32}$/.test(n)&&!/^(player|survivor|unknown|anonymous|hidden|unnamed|bot|dayz|none|player[0-9]+)$/i.test(n));
+ const next=new Map(names.map(n=>[n.toLowerCase(),n]));
+ if(next.size!==q.count)continue;
+ const current=rosterState.get(s.id);
+ if(!current){rosterState.set(s.id,{stable:next,pending:null});continue;}
+ const signature=JSON.stringify([...next.keys()].sort());
+ if(signature===JSON.stringify([...current.stable.keys()].sort())){current.pending=null;continue;}
+ if(current.pending!==signature){current.pending=signature;continue;}
+ const fresh=await loadDb(),now=new Date().toISOString();
+ const changes=[...next].filter(([k])=>!current.stable.has(k)).map(([k,n])=>['connect',k,n]).concat([...current.stable].filter(([k])=>!next.has(k)).map(([k,n])=>['disconnect',k,n]));
+ for(const [type,k,n] of changes){
+ const matches=(fresh.livePlayers||[]).filter(p=>p.guildId===g&&p.serverId===s.id&&String(p.name).toLowerCase()===k);
+ const player=matches.length===1?matches[0]:null;
+ require('../dashboard/lib/faction-dayz-events.cjs').record(fresh,{...s,guildId:g},{type,player:n,playerUid:player?.uid||null,source:'a2s'},live.digest(g+':'+s.id+':a2s:'+type+':'+k+':'+now),now);
+ }
+ if(changes.length){await saveDb(fresh);console.log('RSS A2S roster transitions '+s.id+' count='+changes.length);}
+ current.stable=next;current.pending=null;
+ }
+ }catch(e){console.warn('RSS A2S roster unavailable:',e?.message||String(e));}finally{rosterBusy=false;}
+ }
+ const rosterTimer=setInterval(rosterTick,1000);rosterTimer.unref();
+
  return timer;
 }
 module.exports={start,poll,failure,deliver,configKey,locate,state};
