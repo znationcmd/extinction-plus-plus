@@ -64,7 +64,12 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
 }
 async function scan(db,s,g,previous,dep={}){
  const files=dep.files||require('./game-files'),live=dep.live||require('../dashboard/lib/live-events.cjs'),now=Date.now();let ftp;
- let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
+ let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;
+ if(token&&previous?.file?.startsWith('api:')&&now-Number(previous.discoveryAt||0)<30000){
+  const result=await apiScan(token,s,[previous.file.slice(4)],previous,live,now,dep.onLines);
+  if(result)return {...result,discoveryAt:previous.discoveryAt,status:result.offset===previous.offset&&result.file===previous.file?'waiting_events':result.status};
+ }
+ if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
  if(apiToken&&target(s)?.key==='nasdara'&&reported.length){
   // The metadata can lag behind the actual log directory. Discover newer ADM names via the file-server API.
   const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
@@ -79,7 +84,7 @@ async function scan(db,s,g,previous,dep={}){
   }catch(e){console.warn('RSS NASDARA API directory unavailable '+dir);}}
   reported=[...new Set(reported)];
  }
- if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
+ if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return {...result,discoveryAt:now,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
  try{ftp=await files.connect(db,{...s,guildId:g});
  const file=await discover(ftp,s,reported);if(!file){if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'no_adm',reportedAdm:reported.length>0,checkedAt:new Date().toISOString(),players:{}};}const size=await ftp.size(file);if(!Number.isSafeInteger(size)||size<0)throw Error('size');
   if(size<=124&&apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result&&Number(result.offset)>size)return {...result,status:result.offset===previous?.offset&&result.file===previous?.file?'waiting_events':result.status};}
