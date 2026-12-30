@@ -69,7 +69,7 @@ async function scan(db,s,g,previous,dep={}){
   const result=await apiScan(token,s,[previous.file.slice(4)],previous,live,now,dep.onLines);
   if(result)return {...result,discoveryAt:previous.discoveryAt,status:result.offset===previous.offset&&result.file===previous.file?'waiting_events':result.status};
  }
- if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);}}catch{}
+ if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);const gs=response.data?.gameserver||{},q=gs.query||{};console.log('RSS PLAYER API '+target(s).key+' queryKeys='+Object.keys(q).join(',')+' serverKeys='+Object.keys(gs).join(',')+' current='+String(q.player_current)+' arrays='+JSON.stringify(Object.entries(q).filter(([k,v])=>Array.isArray(v)).map(([k,v])=>({key:k,count:v.length,fields:v[0]&&typeof v[0]==='object'?Object.keys(v[0]):typeof v[0]}))));}}catch{}
  if(apiToken&&target(s)?.key==='nasdara'&&reported.length){
   // The metadata can lag behind the actual log directory. Discover newer ADM names via the file-server API.
   const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
