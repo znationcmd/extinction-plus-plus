@@ -4573,11 +4573,15 @@ async function mirrorStoreMessagePage(auth,guildId,channelId,messages){
         AND COALESCE(EXCLUDED.data->'attachments','[]'::jsonb)='[]'::jsonb
         AND COALESCE(EXCLUDED.data->'embeds','[]'::jsonb)='[]'::jsonb
         AND COALESCE(EXCLUDED.data->'stickers','[]'::jsonb)='[]'::jsonb
+        AND COALESCE(EXCLUDED.data->'components','[]'::jsonb)='[]'::jsonb
+        AND COALESCE(EXCLUDED.data->'poll','null'::jsonb)='null'::jsonb
         AND (
           COALESCE(cmd_discord_mirror_messages.data->>'content','')<>''
           OR COALESCE(cmd_discord_mirror_messages.data->'attachments','[]'::jsonb)<>'[]'::jsonb
           OR COALESCE(cmd_discord_mirror_messages.data->'embeds','[]'::jsonb)<>'[]'::jsonb
           OR COALESCE(cmd_discord_mirror_messages.data->'stickers','[]'::jsonb)<>'[]'::jsonb
+          OR COALESCE(cmd_discord_mirror_messages.data->'components','[]'::jsonb)<>'[]'::jsonb
+          OR COALESCE(cmd_discord_mirror_messages.data->'poll','null'::jsonb)<>'null'::jsonb
         )
         THEN cmd_discord_mirror_messages.data ELSE EXCLUDED.data END,synced_at=NOW()`,args);
   return messages.length;
