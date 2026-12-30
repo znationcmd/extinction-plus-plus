@@ -74,7 +74,7 @@ function start({client,loadDb,saveDb}){let busy=false;
   }catch(e){console.warn('Fast RSS player feed unavailable:',e.code||e.name||'error');}
   finally{if(conn){await conn.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});conn.release();}playerBusy=false;}
  }
- const playerTimer=setInterval(playerTick,5000);playerTimer.unref();
+ const playerTimer=setInterval(playerTick,1000);playerTimer.unref();
  return timer;
 }
 module.exports={start,poll,failure,deliver,configKey,locate,state};
