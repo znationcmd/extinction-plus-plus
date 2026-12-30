@@ -41,5 +41,23 @@ async function poll({client,loadDb,saveDb}){const g=String(process.env.GUILD_ID|
  const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{const entries=lines.map((line,i)=>({id:live.digest(g+':'+s.id+':'+file+':'+offset+':'+i+':'+line),event:live.parse(line)})).filter(x=>x.event&&['connect','disconnect','construction','death','kill','suicide'].includes(x.event.type));const events=entries.filter(x=>['connect','disconnect','construction'].includes(x.event.type));live.apply(db,{...s,guildId:g},events);const rec=require('../dashboard/lib/faction-dayz-events.cjs');for(const x of entries.filter(x=>['death','kill','suicide'].includes(x.event.type))){db.events||=[];if(db.events.some(e=>e.id===x.id))continue;const now=new Date().toISOString();db.events.push({...x.event,id:x.id,guildId:g,serverId:s.id,server:s.name,game:s.game,source:'dayz_adm',createdAt:now});rec.record(db,{...s,guildId:g},x.event,x.id,now);}db.events=db.events.slice(-10000);}});const state={...next};delete state.players; // no player positions needed in this second cursor
  assign(db,g,s.id,{rssAutoLogState:state,rssNitradoAudit:report});await saveDb(db);if(prev?.status!==state.status)console.log('RSS DayZ '+pos.target(s).key+' ADM : '+state.status);
  }catch{console.warn('RSS DayZ : lecture indisponible.');}}}
-module.exports={targetServers,settingsInfo,handle,poll,privatePerms,CHANNELS};
+async function pollPlayerFeeds({loadDb,saveDb}){
+ const g=String(process.env.GUILD_ID||'');if(!g)return;
+ const db=await loadDb();
+ for(const s of targetServers(db,g)){
+  if(!s.rssDayzFeeds?.playerChannelId||s.liveEnabled)continue;
+  try{
+   const prev=s.rssAutoLogState;
+   const next=await pos.scan(db,s,g,prev,{onLines:async(lines,file,offset)=>{
+    const entries=lines.map((line,i)=>({id:live.digest(g+':'+s.id+':'+file+':'+offset+':'+i+':'+line),event:live.parse(line)}))
+     .filter(x=>x.event&&['connect','disconnect','position'].includes(x.event.type));
+    if(entries.length)live.apply(db,{...s,guildId:g},entries);
+   }});
+   const state={...next};delete state.players;
+   assign(db,g,s.id,{rssAutoLogState:state});
+   await saveDb(db);
+  }catch(e){console.warn('RSS player feed polling unavailable: '+(e.code||e.name||'error'));}
+ }
+}
+module.exports={targetServers,settingsInfo,handle,poll,pollPlayerFeeds,privatePerms,CHANNELS};
 
