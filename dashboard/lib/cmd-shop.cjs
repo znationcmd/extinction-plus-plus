@@ -56,11 +56,13 @@ function sync(db,g,servers){
  }}
  return {changed,added,total,ready:active};
 }
+function trial(db,g,s,item){return !!(s&&s.guildId===g&&s.enabled!==false&&s.shopEnabled!==false&&scope.allowedServer(db,g,s)&&s.game==='dayz_ps'&&scope.mapKey(s.map)==='sakhal'&&item.serverId===s.id&&scope.mapKey(item.map)==='sakhal'&&item.className==='DigitalCodeLock'&&!item.hidden&&!item.cmdVehicle&&restart.map(db,s)?.worldCoordinates===true);}
 function effective(db,g,item){
  const s=[...(db.guilds?.[g]?.servers||[]).map(x=>({...x,guildId:g})),...(db.connectedServers||[]).filter(s=>s.guildId===g)].filter(s=>s.id===item.serverId).at(-1);
  const status=ready(db,g,s,item);
+ if(!status.ok&&trial(db,g,s,item))return {available:true,reason:'Test livraison Sakhal — paiement différé après confirmation',trial:true};
  return {available:status.ok&&item.enabled!==false&&!item.hidden,reason:item.hidden?'Masqué':status.ok&&item.enabled===false?'Désactivé par le staff':status.reason};
 }
 function maxQuantity(item){if(item.cmdVehicle)return 1;const total=contents.items(item).reduce((n,i)=>n+i.quantity,0);return Math.floor(100/total);}
 function withQuantity(item,quantity){if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100)throw Error('Quantité entière de 1 à 100 requise.');if(quantity!==1&&(!item.cmdCatalog||item.cmdVehicle||item.deliveryMode!=='dayz_restart'))throw Error('Quantité multiple réservée aux articles DayZ du catalogue.');if(quantity===1)return {...item,orderQuantity:1,unitPrice:item.price};if(quantity>maxQuantity(item))throw Error('Quantité maximale : '+maxQuantity(item)+' lot(s) pour cet article.');const items=contents.items(item).map(i=>({...i,quantity:i.quantity*quantity}));const price=item.price*quantity;if(!Number.isSafeInteger(price)||price<0)throw Error('Prix total invalide.');return {...item,price,orderQuantity:quantity,unitPrice:item.price,quantity:items[0].quantity,...(item.kitItems?{kitItems:JSON.stringify(items)}:{})};}
-module.exports={maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
+module.exports={trial,maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
