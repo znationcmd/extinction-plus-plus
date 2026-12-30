@@ -24,6 +24,7 @@ function prepareDraw(event,server){
  if(!server||server.id!==event.serverId||server.map!==event.map||server.game!==event.game)throw Error('Serveur ou carte incorrect.');
  if(!Array.isArray(event.loot)||!event.loot.length)throw Error('Loot de coffre manquant.');
  const approved=new Set(server.restartClasses||[]);
+ if(server.restartShopEnabled!==true||server.restartCEValidated!==true)throw Error('Livraison au redémarrage et validation CE requises avant automatisation.');
  if(!approved.has(event.containerClass)||event.loot.some(l=>!approved.has(l.className)))throw Error('Classes DayZ non validées sur ce serveur.');
  return {containerClass:event.containerClass,items:draw(event.loot),serverId:server.id,map:server.map,capacityVerified:false,spawnVerified:false,readyForAutomaticRestart:false};
 }
