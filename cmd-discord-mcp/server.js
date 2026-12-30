@@ -2939,12 +2939,12 @@ async function requireCallRoom(auth,room){
   const r=parseCallRoom(room);if(!r)throw new Error("Salon d'appel invalide.");if(r.type==="dm")await findDmThread(auth,r.id);else await requireGroupDm(auth,r.id);return r;
 }
 async function callPresenceList(room){
-  const r=await pool.query("SELECT peer_id::text,user_id,display_name,video_on FROM cmd_call_presence WHERE room_key=$1 AND last_seen>NOW()-INTERVAL '25 seconds' ORDER BY joined_at",[room]);
+  const r=await pool.query("SELECT peer_id::text,user_id,display_name,video_on FROM cmd_call_presence WHERE room_key=$1 AND last_seen>NOW()-INTERVAL '180 seconds' ORDER BY joined_at",[room]);
   return r.rows.map(p=>({peerId:String(p.peer_id),userId:p.user_id,name:p.display_name,videoOn:p.video_on}));
 }
 async function joinCallRoom(auth,input){
   const room=(await requireCallRoom(auth,input.room)).key,peer=validCmdUuid(input.peerId),name=safeText(auth.user.displayName||auth.user.name||"CMD",80);
-  await pool.query("DELETE FROM cmd_call_presence WHERE last_seen<NOW()-INTERVAL '45 seconds'");
+  await pool.query("DELETE FROM cmd_call_presence WHERE last_seen<NOW()-INTERVAL '180 seconds'");
   await pool.query("DELETE FROM cmd_call_signals WHERE created_at<NOW()-INTERVAL '10 minutes'");
   const before=await callPresenceList(room);
   const joined=await pool.query("INSERT INTO cmd_call_presence(room_key,peer_id,user_id,display_name,video_on) VALUES($1,$2,$3,$4,$5) ON CONFLICT(room_key,peer_id) DO UPDATE SET display_name=EXCLUDED.display_name,video_on=EXCLUDED.video_on,last_seen=NOW() WHERE cmd_call_presence.user_id=EXCLUDED.user_id RETURNING user_id",[room,peer,String(auth.user.id),name,Boolean(input.video)]);
@@ -2976,7 +2976,7 @@ async function signalCallRoom(auth,input){
   if(!["offer","answer","ice"].includes(type))throw new Error("Signal inconnu.");
   if(from===to)throw new Error("Impossible de transmettre un signal à soi-même.");
   const json=JSON.stringify(input.payload||{});if(json.length>30000)throw new Error("Signal WebRTC trop volumineux.");
-  const active=await pool.query("SELECT peer_id::text FROM cmd_call_presence WHERE room_key=$1 AND ((peer_id=$2 AND user_id=$4) OR peer_id=$3) AND last_seen>NOW()-INTERVAL '30 seconds'",[room,from,to,uid]);
+  const active=await pool.query("SELECT peer_id::text FROM cmd_call_presence WHERE room_key=$1 AND ((peer_id=$2 AND user_id=$4) OR peer_id=$3) AND last_seen>NOW()-INTERVAL '180 seconds'",[room,from,to,uid]);
   if(!active.rows.some(x=>x.peer_id===from)||!active.rows.some(x=>x.peer_id===to))throw new Error("Participant indisponible.");
   await pool.query("INSERT INTO cmd_call_signals(room_key,from_peer,to_peer,signal_type,payload) VALUES($1,$2,$3,$4,$5::jsonb)",[room,from,to,type,json]);return {ok:true};
 }
@@ -2986,7 +2986,7 @@ async function leaveCallRoom(auth,input){
 }
 async function activeCallRooms(auth){
   const uid=String(auth.user.id);
-  const r=await pool.query("SELECT p.room_key,COUNT(*)::int AS participants FROM cmd_call_presence p WHERE p.last_seen>NOW()-INTERVAL '25 seconds' AND ((p.room_key LIKE 'dm:%' AND EXISTS (SELECT 1 FROM cmd_dm_threads t WHERE p.room_key='dm:'||t.id::text AND (t.user_low=$1 OR t.user_high=$1))) OR (p.room_key LIKE 'group:%' AND EXISTS (SELECT 1 FROM cmd_group_dm_members m WHERE p.room_key='group:'||m.group_id::text AND m.user_id=$1))) GROUP BY p.room_key ORDER BY p.room_key LIMIT 100",[uid]);
+  const r=await pool.query("SELECT p.room_key,COUNT(*)::int AS participants FROM cmd_call_presence p WHERE p.last_seen>NOW()-INTERVAL '180 seconds' AND ((p.room_key LIKE 'dm:%' AND EXISTS (SELECT 1 FROM cmd_dm_threads t WHERE p.room_key='dm:'||t.id::text AND (t.user_low=$1 OR t.user_high=$1))) OR (p.room_key LIKE 'group:%' AND EXISTS (SELECT 1 FROM cmd_group_dm_members m WHERE p.room_key='group:'||m.group_id::text AND m.user_id=$1))) GROUP BY p.room_key ORDER BY p.room_key LIMIT 100",[uid]);
   return {rooms:r.rows.map(x=>({room:x.room_key,participants:Number(x.participants)}))};
 }
 
