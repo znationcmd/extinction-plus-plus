@@ -18,7 +18,19 @@ function prepare(db,s,item,position){
 }
 function active(db,s){return (db.restartBatches||[]).find(b=>b.guildId===s.guildId&&b.serverId===s.id&&!['complete','reviewed','rejected'].includes(b.status));}
 function begin(db,s,actorId){
- validate(s);if(!s.restartShopEnabled)throw new Error('Livraison au redémarrage non activée.');if(active(db,s))throw new Error('Un lot est déjà en cours ou demande une vérification.');
+ const vehicle=require('./vehicle-ce.cjs');
+ if(active(db,s))throw new Error('Un lot est déjà en cours ou demande une vérification.');
+ const candidates=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.deliveryMode===vehicle.MODE&&['vehicle_queued','vehicle_cancel_queued'].includes(d.status));
+ const cancels=candidates.filter(d=>d.status==='vehicle_cancel_queued');
+ const tests=candidates.filter(d=>d.status==='vehicle_queued'&&d.staffVehicleTest);
+ const installs=candidates.filter(d=>d.status==='vehicle_queued'&&!d.staffVehicleTest);
+ const selected=cancels.length?cancels.slice(0,20):tests.length?tests.slice(0,1):installs.slice(0,20);
+ if(selected.length){
+  const ops=selected.map(d=>vehicle.operation(db,s,d));
+  const b={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:selected.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,vehicleOps:ops,createdAt:new Date().toISOString()};
+  (db.restartBatches||=[]).push(b);for(const d of selected)updateOrder(db,d.id,s.guildId,{status:d.status==='vehicle_queued'?'vehicle_install_reserved':'vehicle_cancel_reserved',restartBatchId:b.id});return b;
+ }
+ validate(s);if(!s.restartShopEnabled)throw new Error('Livraison au redémarrage non activée.');
  const queued=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued');
  const orders=queued[0]?.y==null?queued.slice(0,1):queued.filter(d=>d.y!=null).slice(0,20);
  if(!orders.length)return null;

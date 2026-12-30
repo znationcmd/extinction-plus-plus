@@ -21,6 +21,55 @@ async function plan(db,s,order){
  return {paths,originalHashes:originals.map(hash),updatedHashes:updated.map(hash),count:generated.count,originals,updated};
  }finally{ftp.close();}
 }
+// Persistent vehicles must never pass through the temporary item-event cleanup.
+function event(xml,name){
+ const re=new RegExp('<event\\s+name=["\']'+name+'["\']\\s*>[\\s\\S]*?<\\/event\\s*>','g');
+ const matches=[...xml.matchAll(re)];if(matches.length>1)throw Error('Duplicate vehicle event '+name);return matches[0]?.[0]||null;
+}
+const normalizeXml=x=>String(x).trim().replace(/>\s+</g,'><');
+function vehicleXml(originals,ops){
+ if(!Array.isArray(ops)||!ops.length||ops.length>20)throw Error('Invalid vehicle operations');
+ let [events,spawns]=originals;
+ // Reject a concurrent one-shot CE delivery; do not touch other events.
+ if(originals.some(x=>/name=["']ItemExtinction[0-9a-f]{24}["']/.test(x)))throw Error('Existing temporary shop events require reconciliation');
+ append(events,'events',[]);append(spawns,'eventposdef',[]);
+ const seen=new Set();
+ for(const op of ops){
+  if(!/^VehicleCMD[0-9a-f]{24}$/.test(op.name)||seen.has(op.name))throw Error('Invalid or duplicate vehicle event');seen.add(op.name);
+  const a=event(events,op.name),b=event(spawns,op.name);
+  if(op.action==='install'){
+   if(a||b)throw Error('Vehicle event already exists; reconcile instead of duplicating');
+   if(event(op.events,op.name)!==op.events||event(op.spawns,op.name)!==op.spawns)throw Error('Invalid vehicle XML');
+   events=append(events,'events',[op.events]);spawns=append(spawns,'eventposdef',[op.spawns]);
+  }else if(op.action==='cancel'){
+   if(!a||!b||normalizeXml(a)!==normalizeXml(op.events)||normalizeXml(b)!==normalizeXml(op.spawns))throw Error('Vehicle event changed or absent; inspect before cancellation');
+   const disabled=a.replace(/<active>1<\/active>/,'<active>0</active>');
+   if(disabled===a)throw Error('Vehicle event not active');
+   events=events.replace(a,disabled); // Keep the spawn definition and existing CE identity, never recreate the vehicle.
+  }else throw Error('Invalid vehicle action');
+ }
+ return [events,spawns];
+}
+async function planVehicles(db,s,ops,{connect=files.connect}={}){
+ if(!/^\/[A-Za-z0-9_./-]{1,220}$/.test(s.restartMissionPath||'')||s.restartMissionPath.includes('..'))throw Error('Invalid mission path');
+ const ftp=await connect(db,s);
+ try{
+ const paths=['db/events.xml','cfgeventspawns.xml'],originals=[];
+ for(const path of paths)originals.push((await files.download(ftp,s.restartMissionPath+'/'+path,0,8*1024*1024)).toString('utf8'));
+ if(ops.some(op=>op.action==='install')){
+  const types=(await files.download(ftp,s.restartMissionPath+'/db/types.xml',0,8*1024*1024)).toString('utf8');
+  if(!/<types[ >]/.test(types)||!types.includes('</types>'))throw Error('Invalid vehicle types.xml');
+  const classes=new Set([...types.matchAll(/<type\s+name=["']([^"']+)["']/g)].map(m=>m[1]));
+  for(const op of ops)if(op.action==='install'&&!classes.has(op.className))throw Error('Vehicle class absent from mission types.xml: '+op.className);
+ }
+ const updated=vehicleXml(originals,ops);
+ return {paths,originalHashes:originals.map(hash),updatedHashes:updated.map(hash),count:ops.length,originals,updated,vehiclePlan:true};
+ }finally{ftp.close();}
+}
+async function verifyApplied(db,s,p,{connect=files.connect}={}){
+ if(!p?.vehiclePlan||JSON.stringify(p.paths)!==JSON.stringify(['db/events.xml','cfgeventspawns.xml']))throw Error('Invalid persistent vehicle plan');
+ const ftp=await connect(db,s);try{for(let i=0;i<2;i++){if(hash((await files.download(ftp,s.restartMissionPath+'/'+p.paths[i],0,8*1024*1024)).toString('utf8'))!==p.updatedHashes[i])throw Error('Vehicle files unconfirmed; reconcile with backup without recreating events');}}finally{ftp.close();}
+}
 async function apply(db,s,p,{status,backup}={}){
  if(typeof status!=='function'||typeof backup!=='function')throw Error('Verified stopped status and durable backup required');
  if(!['stopped','offline'].includes(await status(db,s)))throw Error('Server must be stopped');
@@ -67,4 +116,4 @@ async function restore(db,s,p,{status}={}){
  return {status:'restored'};
  }finally{ftp.close();}
 }
-module.exports={plan,append,apply,restore};
+module.exports={plan,append,apply,restore,vehicleXml,planVehicles,verifyApplied};

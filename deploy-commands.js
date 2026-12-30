@@ -133,6 +133,14 @@ const commands = [
       .addStringOption(o=>o.setName('serveur').setDescription('Carte PlayStation').setRequired(true).addChoices({name:'Sakhal',value:'sakhal'},{name:'Nasdara',value:'nasdara'}))
       .addStringOption(o=>o.setName('reference').setDescription('Référence du lot de test').setRequired(true))
       .addBooleanOption(o=>o.setName('bandage-retrouve').setDescription('Le bandage a été retrouvé en jeu après le test').setRequired(true)))
+    .addSubcommand(s=>s.setName('test-vehicule').setDescription('Admin : préparer un essai véhicule gratuit au prochain redémarrage du bot')
+      .addStringOption(o=>o.setName('id').setDescription('ID de la fiche du véhicule sur ce serveur').setRequired(true))
+      .addIntegerOption(o=>o.setName('x').setDescription('Point X de test').setRequired(true).setMinValue(0))
+      .addIntegerOption(o=>o.setName('z').setDescription('Point Z de test').setRequired(true).setMinValue(0)))
+    .addSubcommand(s=>s.setName('valider-vehicule').setDescription('Admin : confirmer le test de persistance et de réapparition')
+      .addStringOption(o=>o.setName('reference').setDescription('Référence du véhicule de test').setRequired(true))
+      .addBooleanOption(o=>o.setName('persistance').setDescription('Véhicule déplacé, redémarré et retrouvé sans doublon').setRequired(true))
+      .addBooleanOption(o=>o.setName('respawn').setDescription('Véhicule détruit puis réapparu au point initial').setRequired(true)))
     .addSubcommand(s => s.setName('recompense').setDescription('Associer un article DayZ à un cadeau ou un palier')
       .addStringOption(o => o.setName('id').setDescription('ID de l’article du shop').setRequired(true))
       .addStringOption(o => o.setName('source').setDescription('Origine').setRequired(true).addChoices({name:'Avent',value:'avent'},{name:'Pass de combat',value:'pass'}))
@@ -150,6 +158,14 @@ const commands = [
       .addIntegerOption(o => o.setName('z').setDescription('Coordonnée Z livraison').setRequired(false))
       .addNumberOption(o => o.setName('y').setDescription('Altitude Y exacte pour DayZ au redémarrage').setRequired(false))),
 
+  new SlashCommandBuilder().setName('vehicule').setDescription('Suivre les commandes de véhicules DayZ')
+    .addSubcommand(s=>s.setName('commandes').setDescription('Mes commandes (admin : sélectionner un joueur)')
+      .addUserOption(o=>o.setName('joueur').setDescription('Joueur à consulter (admin uniquement)'))
+      .addBooleanOption(o=>o.setName('toutes').setDescription('Toutes les commandes du Discord (admin uniquement)'))
+      .addIntegerOption(o=>o.setName('page').setDescription('Page').setMinValue(1))),
+  new SlashCommandBuilder().setName('annuler').setDescription('Annuler une commande')
+    .addSubcommand(s=>s.setName('commande-vehicule').setDescription('Annuler un véhicule permanent et son respawn')
+      .addStringOption(o=>o.setName('reference').setDescription('Référence trouvée dans /vehicule commandes').setRequired(true).setAutocomplete(true))),
   new SlashCommandBuilder()
     .setName('event')
     .setDescription('Connexion, déconnexion et killfeed')
@@ -228,4 +244,3 @@ const rest = new REST({ version: '10' }).setToken(config.DISCORD_TOKEN);
 })();
 
 }
-

@@ -182,7 +182,7 @@ client.once('clientReady', () => {
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').start(client).catch(e=>console.warn('Pass panels: '+e.message));
  publishXboxPcShop().catch(e=>console.error('SHOP Xbox/PC publication impossible:',e.message));
-  for(const name of ['shop','bank','economy']){const command=require('./deploy-commands').commands.find(c=>c.name===name);if(command){client.application.commands.create(command.toJSON()).then(()=>console.log('Commande /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement /'+name+' indisponible:',e.code||e.name));const gid=String(process.env.GUILD_ID||'');if(/^\d{17,20}$/.test(gid))client.guilds.fetch(gid).then(g=>g.commands.create(command.toJSON())).then(()=>console.log('Commande locale /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement local /'+name+' indisponible:',e.code||e.name));}}
+  for(const name of ['shop','bank','economy','vehicule','annuler']){const command=require('./deploy-commands').commands.find(c=>c.name===name);if(command){client.application.commands.create(command.toJSON()).then(()=>console.log('Commande /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement /'+name+' indisponible:',e.code||e.name));const gid=String(process.env.GUILD_ID||'');if(/^\d{17,20}$/.test(gid))client.guilds.fetch(gid).then(g=>g.commands.create(command.toJSON())).then(()=>console.log('Commande locale /'+name+' enregistrée.')).catch(e=>console.error('Enregistrement local /'+name+' indisponible:',e.code||e.name));}}
   require('./shared/community-commands').register(client).then(()=>console.log('Commandes pass, quêtes, primes, factions, profil et tickets enregistrées.')).catch(()=>console.error('Commandes communautaires : enregistrement Discord indisponible.'));
   require('./shared/arcade-commands').register(client).then(()=>console.log('Commandes casino, loterie et mini-jeux enregistrées.')).catch(()=>console.error('Enregistrement des commandes arcade indisponible.'));
   console.log(`✅ Bot connecté : ${client.user.tag}`);
@@ -204,6 +204,12 @@ client.on('messageCreate',message=>require('./shared/dayz-entertainment').messag
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
   try {
+    if(interaction.isAutocomplete()&&interaction.commandName==='annuler'){
+      if(!interaction.guildId)return interaction.respond([]);
+      const db=await loadDb(),v=require('./dashboard/lib/vehicle-ce.cjs'),g=interaction.guildId,u=interaction.user.id,admin=interaction.guild?.ownerId===u||Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)),q=String(interaction.options.getFocused()||'').toLowerCase();
+      const choices=v.list(db,g,u,admin).filter(d=>['vehicle_queued','vehicle_active','vehicle_cancel_queued'].includes(d.status)).filter(d=>[d.id,d.itemName,d.map,d.userId].some(s=>String(s||'').toLowerCase().includes(q))).slice(0,25).map(d=>({name:(String(d.itemName||'Véhicule')+' — '+d.map+' · '+d.id.slice(0,8)).slice(0,100),value:d.id}));
+      return interaction.respond(choices);
+    }
     if(await require('./shared/dayz-entertainment').handle(interaction))return;
     if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
     if(await require('./shared/rss-tickets').aiHandle(interaction,{loadDb,saveDb,client}))return;
@@ -607,9 +613,40 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       return interaction.reply({ ephemeral:true, content:`✅ Panneau envoyé dans ${salon}.` });
     }
 
+    // Vehicle administration is strictly scoped to this Discord, never the global project founder.
+    if(interaction.isChatInputCommand()&&['vehicule','annuler'].includes(interaction.commandName)){
+      if(!interaction.guildId)throw Error('Commande disponible dans un Discord.');
+      const v=require('./dashboard/lib/vehicle-ce.cjs'),g=interaction.guildId,u=interaction.user.id,admin=interaction.guild?.ownerId===u||Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
+      if(interaction.commandName==='vehicule'){
+        const target=interaction.options.getUser('joueur'),all=interaction.options.getBoolean('toutes')===true;
+        if((target&&target.id!==u||all)&&!admin)throw Error('Administration de ce Discord requise.');
+        const rows=v.list(db,g,u,admin&&(all||!!target)).filter(d=>!target||d.userId===target.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+        const per=7,pages=Math.max(1,Math.ceil(rows.length/per)),page=Math.min(pages,interaction.options.getInteger('page')||1);
+        return interaction.reply({content:rows.length?'**Commandes véhicules • page '+page+'/'+pages+'**\n'+rows.slice((page-1)*per,page*per).map(d=>'• '+d.itemName+' — '+d.map+' — '+v.statusLabel(d.status)+'\nRéf. `'+d.id+'` — X '+d.x+' / Z '+d.z).join('\n'):'Aucune commande véhicule.',allowedMentions:{parse:[]}});
+      }
+      const d=v.cancel(db,g,interaction.options.getString('reference',true),{actorId:u,admin});
+      await saveDb(db);
+      return interaction.reply({content:d.status==='cancelled'?'Commande annulée avant installation. Si un achat a été payé, remboursement unique enregistré.':d.status==='vehicle_cancelled'?'Commande déjà annulée : respawn désactivé.':'Annulation enregistrée. Le bot désactivera le respawn de ce véhicule au prochain redémarrage qu’il traite. Pas de remboursement d’un véhicule déjà installé ; retrait du véhicule existant non garanti.',allowedMentions:{parse:[]}});
+    }
     if (interaction.commandName === 'shop'||catalogBuy) {
       const cfg = getGuild(db, interaction.guildId, interaction.guild.name);
       const sub = catalogBuy?'buy':interaction.options.getSubcommand();
+      if(sub==='test-vehicule'||sub==='valider-vehicule'){
+        const g=interaction.guildId,u=interaction.user.id;
+        if(!g||!(interaction.guild?.ownerId===u||interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)))throw Error('Administrateur de ce Discord uniquement.');
+        const v=require('./dashboard/lib/vehicle-ce.cjs');
+        if(sub==='test-vehicule'){
+          const item=cfg.shop.find(i=>i.id===interaction.options.getString('id',true)&&i.cmdVehicle&&i.cmdCatalog);
+          if(!item||!scope.itemAllowed(db,g,item))throw Error('Fiche véhicule introuvable sur ce Discord.');
+          const server=rconTools.findServer(db,g,item.serverId);if(!server||server.id!==item.serverId)throw Error('Serveur du véhicule introuvable.');
+          const s={...server,guildId:g};
+          if(!require('./shared/cmd-shop-ground-test.cjs').empty(await require('./dashboard/lib/panel-api.cjs').status(db,s)))throw Error('Le serveur doit être vide pour préparer le test.');
+          const d=v.queueTest(db,s,item,u,{x:interaction.options.getInteger('x',true),z:interaction.options.getInteger('z',true)});
+          await saveDb(db);return interaction.reply('Test gratuit réservé. Référence : '+d.id+' — lance Redémarrer via le bot sur serveur vide. En jeu, déplace le véhicule, redémarre normalement, vérifie sa position et l’absence de doublon puis détruis-le et vérifie son retour au point initial. Confirme avec /shop valider-vehicule. Aucun débit.');
+        }
+        const d=v.confirmTest(db,g,interaction.options.getString('reference',true),u,{persisted:interaction.options.getBoolean('persistance',true),respawned:interaction.options.getBoolean('respawn',true)});
+        await saveDb(db);return interaction.reply('Test physique enregistré. Le véhicule de test sera désactivé au prochain redémarrage du bot. La vente de cette classe sur ce serveur pourra alors être activée.');
+      }
       if (sub === 'test-sol' || sub === 'valider-sol') {
         if(!isAdmin(interaction)||interaction.guildId!==String(process.env.GUILD_ID||''))throw Error('Réservé aux administrateurs CMD EXTINCTION.');
         const g=interaction.guildId, targetKey=interaction.options.getString('serveur',true);
@@ -715,6 +752,14 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         }
         let cfPrepared;if(item.deliveryMode==='cftools'){const server=rconTools.findServer(db,interaction.guildId,item.serverId||item.server);if(!server)throw new Error('Serveur DayZ PC introuvable.');const identity=(db.playerLinks||[]).find(l=>l.guildId===interaction.guildId&&l.serverId===server.id&&l.userId===interaction.user.id&&l.verified);if(!identity)throw new Error('Identité du jeu vérifiée requise.');cfPrepared=await require('./dashboard/lib/external-admin.cjs').cfDelivery({...server,guildId:interaction.guildId},identity,item);purchase.status=delivery.status='processing';}
         if(item.deliveryMode==='bridge_restart'){if(!shopServer)throw new Error('Serveur ARK introuvable.');Object.assign(delivery,require('./dashboard/lib/restart-shop.cjs').prepareBridge(db,{...shopServer,guildId:interaction.guildId},item,{x,y,z}));purchase.status='bridge_queued';Object.assign(purchase,{x,y,z,deliveryMode:'bridge_restart'});}
+        if(item.deliveryMode==='dayz_vehicle_ce'){
+          if(!shopServer||shopServer.id!==item.serverId||!item.cmdVehicle||!item.cmdCatalog)throw Error('Serveur ou véhicule officiel introuvable.');
+          const s={...shopServer,guildId:interaction.guildId};
+          if(s.game==='dayz_ps')require('./dashboard/lib/dayz-reward-orders.cjs').verifiedLink(db,interaction.guildId,s.id,interaction.user.id);
+          const pos=x==null&&z==null?require('./shared/cmd-dayz-positions.cjs').latest(db,interaction.guildId,s,interaction.user.id):{x,z};
+          const prepared=require('./dashboard/lib/vehicle-ce.cjs').prepare(db,s,item,pos,idOrder);
+          Object.assign(delivery,prepared);Object.assign(purchase,prepared);
+        }
         if(item.deliveryMode==='dayz_restart'){if(!shopServer)throw new Error('Serveur DayZ introuvable.');if(shopServer.game==='dayz_ps')require('./dashboard/lib/dayz-reward-orders.cjs').verifiedLink(db,interaction.guildId,shopServer.id,interaction.user.id);const position=require('./shared/cmd-dayz-positions.cjs').choose(db,interaction.guildId,shopServer,interaction.user.id,{x,y,z});Object.assign(delivery,require('./dashboard/lib/restart-shop.cjs').prepare(db,{...shopServer,guildId:interaction.guildId},item,position),position);purchase.status='restart_queued';Object.assign(purchase,{...position,deliveryMode:'dayz_restart'});}
         const automatic=(!item.deliveryMode||item.deliveryMode==='rcon')&&item.game==='ark'&&!!item.blueprint&&!!playerId;
         let arkServer;
@@ -732,6 +777,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           await saveDb(current);
           return interaction.reply({ephemeral:true,content:error?`⚠️ Commande ${idOrder} : livraison à vérifier par le staff avant toute nouvelle tentative. Paiement conservé pour éviter une double livraison.`:`✅ Banque débitée. Commande ARK acquittée pour **${item.name}**. Vérifie l’inventaire en jeu.`});
         }
+        if(item.deliveryMode==='dayz_vehicle_ce')return interaction.reply({ephemeral:true,content:'🚗 Commande véhicule '+idOrder+' enregistrée — X '+purchase.x+' / Z '+purchase.z+'. Installation au prochain redémarrage lancé par le bot. Le point initial reste celui du respawn. Suivi : /vehicule commandes · Annulation : /annuler commande-vehicule.'});
         if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude ${purchase.y==null?'automatique au sol':'Y '+purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
         if(['bridge','bridge_restart'].includes(item.deliveryMode))return interaction.reply({ephemeral:true,content:`Achat ${idOrder} enregistré. Livraison en attente de l’adaptateur du jeu ; consulte son état dans Livraisons.`});
         await sendLog(interaction,`🛒 Commande ${idOrder} — <@${interaction.user.id}> — ${item.name} — livraison manuelle sur ${item.server}`);
@@ -790,4 +836,3 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
 });
 
 async function startDiscord(){try{const a=await client.rest.setToken(config.DISCORD_TOKEN).get('/oauth2/applications/@me');const enabled=Boolean(Number(a.flags||0)&((1<<18)|(1<<19)));if(enabled)client.options.intents.add(GatewayIntentBits.MessageContent);console.log('RSS NEURIA message_content='+enabled+(enabled?'':' (bouton ou mention disponibles)'));}catch(e){console.warn('RSS NEURIA intent check unavailable',e.code||e.name);}await client.login(config.DISCORD_TOKEN);}startDiscord().catch(e=>{console.error('Discord login failed',e.code||e.name);process.exit(1);});
-

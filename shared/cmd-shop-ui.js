@@ -32,11 +32,12 @@ function quantityMax(item){try{return catalog.maxQuantity(item);}catch{return 1;
 function detail(db,g,m,c,p,id,qty=1){
  const entry=choice(db,g,m);if(!entry)throw Error('Carte ou serveur non sélectionné.');const item=list(db,g,entry,catalog.categories[c]).find(x=>x.id===id);if(!item)throw Error('Article introuvable.');
  const state=catalog.effective(db,g,item),max=quantityMax(item);if(!Number.isInteger(qty)||qty<1||qty>max)throw Error('Quantité maximale : '+max+' lot(s).');const order=catalog.withQuantity(item,qty),em=new EmbedBuilder().setColor(state.available?0x247765:0xb88635).setTitle(item.name.slice(0,256)).setDescription('**'+catalog.formatPrice(order.price)+'** · '+item.map+' · '+qty+' lot(s)'+'\n'+(state.available?'🟢 '+state.reason:'🟠 '+state.reason+' — aucun débit possible.'));
- if(item.className){em.setImage(catalog.imageUrl(item.className));em.addFields({name:'Classe DayZ / Nitrado',value:item.className});}if(item.cmdVehicle)em.addFields({name:'Respawn CE',value:'Durée configurée : '+item.vehicleLifetimeHours+' h · délai de réapparition '+item.vehicleRestockSeconds+' s. Activation après essai serveur.'});
+ if(item.className){em.setImage(catalog.imageUrl(item.className));em.addFields({name:'Classe DayZ / Nitrado',value:item.className});}if(item.cmdVehicle)em.addFields({name:'Respawn CE',value:'Persistance sans suppression au redémarrage par le bot. Réapparition CE au point initial après destruction (délai : '+item.vehicleRestockSeconds+' s). /vehicule commandes · /annuler commande-vehicule.'});
  const controls=[button('cmdshop:page:'+m+':'+c+':'+p,'Retour')];
- if(state.available){controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price+':'+qty,'Confirmer · '+catalog.formatPrice(order.price),Style.Success));}if(max>1)controls.unshift(button('cmdshop:qty:'+m+':'+c+':'+p+':'+item.id,'Quantité : '+qty,Style.Primary));
+ if(state.available&&!item.cmdVehicle){controls.unshift(button('cmdshop:buy:'+item.id+':'+item.price+':'+qty,'Confirmer · '+catalog.formatPrice(order.price),Style.Success));}if(max>1)controls.unshift(button('cmdshop:qty:'+m+':'+c+':'+p+':'+item.id,'Quantité : '+qty,Style.Primary));
  const ref=link(catalog.sourceUrl(item.className),'Image / fiche DayZ');if(ref)controls.push(ref);
- if(state.available)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir un point, ouvre le shop web ; sur les cartes au sol validées, seuls X et Z sont nécessaires.'});
+ if(state.available&&item.cmdVehicle)em.addFields({name:'Commander',value:'Choisis un point X/Z sur le shop web, puis copie la commande /shop buy. Un seul véhicule permanent par commande.'});
+ if(state.available&&!item.cmdVehicle)em.addFields({name:'Livraison',value:'Dernière position connue de ton personnage lié. Les objets apparaissent au sol. Pour choisir un point, ouvre le shop web ; sur les cartes au sol validées, seuls X et Z sont nécessaires.'});
  return {embeds:[em],components:[row(...controls)],allowedMentions:{parse:[]}};
 }
 async function openQuantity(i){const [,action,m,c,p,itemId]=(i.customId||'').split(':');if(!i.guildId||action!=='qty'||!/^cmd-[a-f0-9]{18}$/.test(itemId||'')||!/^([01]|[a-f0-9]{12})$/.test(m||'')||![c,p].every(x=>/^\d+$/.test(x||'')))throw Error('Sélection invalide.');await i.showModal(new Modal().setCustomId('cmdshop:qtysubmit:'+m+':'+c+':'+p+':'+itemId).setTitle('Nombre de lots').addComponents(row(new Input().setCustomId('qty').setLabel('Quantité (lots, selon article)').setStyle(TextInputStyle.Short).setRequired(true).setValue('1').setMaxLength(3))));return true;}
@@ -77,4 +78,3 @@ async function publishPanel(guild,db,url){
  return true;
 }
 module.exports={root,handle,openQuantity,list,detail,page,groups,publishPanel};
-

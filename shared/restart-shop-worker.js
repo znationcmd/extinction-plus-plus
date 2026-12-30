@@ -6,6 +6,7 @@ const panel=require('../dashboard/lib/panel-api.cjs');
 const servers=require('./rcon-tools');
 const ce=require('./ce-shop-ftp');
 const groundTest=require('./cmd-shop-ground-test.cjs');
+const vehicle=require('../dashboard/lib/vehicle-ce.cjs');
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
@@ -26,6 +27,21 @@ async function write(db,s,b,payload,deps={}){
   if(digest((await files.download(ftp,target,0,1024*1024)).toString('utf8'))!==digest(payload))throw new Error('Fichier final non confirmé.');
  }finally{ftp.close();}
 }
+function vehicleOutcome(db,b,outcome,now){
+ for(const op of b.vehicleOps||[]){
+  const status=outcome==='complete'?(op.action==='install'?'vehicle_active':'vehicle_cancelled'):outcome==='rejected'?(op.action==='install'?'vehicle_queued':'vehicle_cancel_queued'):'vehicle_uncertain';
+  const fields={status};if(outcome==='complete')Object.assign(fields,op.action==='install'?{vehicleInstalledAt:new Date(now).toISOString()}:{vehicleCancelledAt:new Date(now).toISOString()});
+  model.updateOrder(db,op.id,b.guildId,fields);
+ }
+}
+function checkVehicleBatch(db,s,b){
+ if(b.missionPath!==s.restartMissionPath||b.bootSeconds!==s.restartBootSeconds||!Array.isArray(b.vehicleOps)||!b.vehicleOps.length||b.vehicleOps.length>20||b.orderIds.length!==b.vehicleOps.length||new Set(b.orderIds).size!==b.orderIds.length)throw Error('Invalid vehicle batch');
+ for(const op of b.vehicleOps){
+  const d=vehicle.row(db,b.guildId,op.id);if(!d||!b.orderIds.includes(op.id)||d.restartBatchId!==b.id||d.serverId!==s.id||d.status!==(op.action==='install'?'vehicle_install_reserved':'vehicle_cancel_reserved'))throw Error('Vehicle reservation changed');
+  const expected=vehicle.operation(db,s,{...d,status:op.action==='install'?'vehicle_queued':'vehicle_cancel_queued'});
+  if(JSON.stringify(expected)!==JSON.stringify(op))throw Error('Vehicle operation changed');
+ }
+}
 async function tick({loadDb,saveDb,now=Date.now(),...deps}){
  let db=await loadDb();const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
  for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=servers.findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
@@ -35,12 +51,12 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
-    if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
+    if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
-    b.status='writing';await saveDb(db);if(b.ceOrder){await ce.apply(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
+    b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await ce.apply(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
     b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='waiting_start';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_start'){
     if(!running(status)){if(now-b.changedAt>900000)throw new Error('Démarrage non confirmé.');continue;}
@@ -53,16 +69,21 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    }else if(b.status==='loading'){
     if(!running(status))throw new Error('Serveur interrompu avant le nettoyage.');
     if(now-b.startedObservedAt<b.bootSeconds*1000)continue;
+    if(b.vehicleOps){
+     // The CE event must remain across all future restarts. Never restore/clear it after spawning.
+     await (deps.verifyVehicles||ce.verifyApplied)(db,s,b.cePlan);
+     b.status='complete';b.completedAt=new Date(now).toISOString();vehicleOutcome(db,b,'complete',now);await saveDb(db);continue;
+    }
     if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }
-  }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error='Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:b.staffGroundTest?'cancelled':'restart_queued'});await saveDb(db);continue;}b.status='uncertain';b.error='Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
+  }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error=b.vehicleOps?'Préparation véhicule refusée avant toute action du serveur. Vérifie la classe, l’événement CE et (pour un test) le serveur vide.':'Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';if(b.vehicleOps)vehicleOutcome(db,b,'rejected',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:b.staffGroundTest?'cancelled':'restart_queued'});await saveDb(db);continue;}b.status='uncertain';b.error=b.vehicleOps?'Cycle véhicule interrompu : vérifier events.xml et cfgeventspawns.xml, ne pas recréer le véhicule.':'Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';if(b.vehicleOps)vehicleOutcome(db,b,'uncertain',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
  }
 }
 async function power({db,server,action,actorId,saveDb,fetcher}){
  const s={...server};if(model.active(db,s))throw new Error('Lot de livraison actif : attendre la fin ou traiter sa reprise avant toute action du panel.');
- if(action==='restart'&&s.restartShopEnabled){const batch=model.begin(db,s,actorId);if(batch){await saveDb(db);return 'Redémarrage avec livraison placé en file. Le bot arrêtera, préparera puis démarrera le serveur ; confirmation en jeu par le staff requise.';}}
+ if(action==='restart'&&(s.restartShopEnabled||(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='vehicle_cancel_queued'&&d.deliveryMode===vehicle.MODE))){const batch=model.begin(db,s,actorId);if(batch){await saveDb(db);return batch.vehicleOps?'Redémarrage avec opérations véhicules placé en file. Les événements permanents restent en place ; aucun deuxième redémarrage de nettoyage.':'Redémarrage avec livraison placé en file. Le bot arrêtera, préparera puis démarrera le serveur ; confirmation en jeu par le staff requise.';}}
  await panel.power(db,s,action,fetcher);return 'Demande acceptée par le panel. Vérifie ensuite le statut du serveur.';
 }
 async function recover({db,server,batchId,note,actorId,saveDb,...deps}){
@@ -70,6 +91,13 @@ async function recover({db,server,batchId,note,actorId,saveDb,...deps}){
  if(!b||b.status!=='uncertain')throw new Error('Lot incertain introuvable.');
  if(typeof note!=='string'||note.trim().length<10||note.length>1000)throw new Error('Compte rendu de vérification en jeu et du panel requis.');
  const state=(await (deps.status||panel.status)(db,server)).status;if(!running(state)&&!stopped(state))throw new Error('Attends un état stable du serveur.');
+ if(b.vehicleOps){
+  // A possibly installed vehicle must never be recreated or rolled back on retry.
+  if(!running(state))throw Error('Serveur démarré et vérification en jeu requise pour le lot véhicule.');
+  await (deps.verifyVehicles||ce.verifyApplied)(db,server,b.cePlan);
+  b.status='reviewed';b.reviewedBy=actorId;b.reviewNote=note.trim();b.reviewedAt=new Date().toISOString();vehicleOutcome(db,b,'complete',Date.now());await saveDb(db);
+  return 'Fichiers des véhicules vérifiés : opérations permanentes réconciliées, aucune recréation.';
+ }
  if(b.ceOrder){if(!stopped(state))throw Error('Stop server before CE recovery');await ce.restore(db,server,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});}else await (deps.write||write)(db,server,b,EMPTY,deps);
  b.status='reviewed';b.reviewedBy=actorId;b.reviewNote=note.trim();b.reviewedAt=new Date().toISOString();
  for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified'});

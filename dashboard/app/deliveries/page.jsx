@@ -12,7 +12,7 @@ export default async function Page() {
       <h2 className="mb-6 text-4xl font-black">Livraisons Shop</h2><RestartDeliveries/>
 
       <div className="card mb-6">
-        <p className="text-white/70">Commandes, résultats des adaptateurs et confirmations du staff. Une annulation d’achat rembourse la banque une seule fois. Les commandes en cours ne peuvent pas être annulées ; un compte rendu de vérification est requis.</p>
+        <p className="text-white/70">Commandes, résultats des adaptateurs et confirmations du staff. Un véhicule annulé avant installation est remboursé une seule fois ; après installation, l’annulation programme l’arrêt du respawn au prochain redémarrage via le bot, sans remboursement. Le véhicule existant peut rester en jeu. Les commandes en cours ne peuvent pas être annulées ; un compte rendu de vérification est requis.</p>
         <div className="mt-4 rounded-2xl bg-black/40 p-4 font-mono text-sm">/shop buy id: ID_ITEM x: 5000 z: 5000</div>
       </div>
 
@@ -28,7 +28,7 @@ export default async function Page() {
 <p>Altitude Y : {item.y ?? '—'}</p>
 <p>Z : {item.z ?? '—'}</p>
               {item.createdAt && <p>Date : {item.createdAt}</p>}
-              {item.status && <p>Statut : {item.status}</p>}
+              {item.status && <p>Statut : {item.status}</p>}{item.deliveryMode==='dayz_vehicle_ce'&&<p className="break-all">Référence véhicule : {item.id}</p>}
             </div>
           </div>
         ))}

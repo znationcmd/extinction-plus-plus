@@ -10,7 +10,7 @@ const formatPrice=n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
 function mapName(s){return scope.mapName(s?.map)||null;}
 function ready(db,g,s,item){
  if(s&&!scope.allowedServer(db,g,s))return {ok:false,reason:'Plateforme ou carte non sélectionnée pour ce Discord'};
- if(item.cmdVehicle)return {ok:false,reason:'Véhicule : respawn CE et livraison à valider sur cette carte'};
+ if(item.cmdVehicle){if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};if(!s||s.guildId!==g||item.serverId!==s.id||scope.mapKey(item.map)!==scope.mapKey(s.map)||item.deliveryMode!=='dayz_vehicle_ce')return {ok:false,reason:'Serveur du véhicule non confirmé'};return require('./vehicle-ce.cjs').readiness(db,s,item);}
  if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};
  if(item.deliveryMode!=='dayz_restart')return {ok:false,reason:'Mode de livraison à vérifier'};
  if(!item.className)return {ok:false,reason:'Classe exacte à confirmer'};
@@ -53,4 +53,3 @@ function effective(db,g,item){
 function maxQuantity(item){if(item.cmdVehicle)return 1;const total=contents.items(item).reduce((n,i)=>n+i.quantity,0);return Math.floor(100/total);}
 function withQuantity(item,quantity){if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100)throw Error('Quantité entière de 1 à 100 requise.');if(quantity!==1&&(!item.cmdCatalog||item.cmdVehicle||item.deliveryMode!=='dayz_restart'))throw Error('Quantité multiple réservée aux articles DayZ du catalogue.');if(quantity===1)return {...item,orderQuantity:1,unitPrice:item.price};if(quantity>maxQuantity(item))throw Error('Quantité maximale : '+maxQuantity(item)+' lot(s) pour cet article.');const items=contents.items(item).map(i=>({...i,quantity:i.quantity*quantity}));const price=item.price*quantity;if(!Number.isSafeInteger(price)||price<0)throw Error('Prix total invalide.');return {...item,price,orderQuantity:quantity,unitPrice:item.price,quantity:items[0].quantity,...(item.kitItems?{kitItems:JSON.stringify(items)}:{})};}
 module.exports={maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
-
