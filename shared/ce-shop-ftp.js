@@ -23,7 +23,7 @@ async function plan(db,s,order){
  if(!/^\/[A-Za-z0-9_./-]{1,220}$/.test(s.restartMissionPath||'')||s.restartMissionPath.includes('..'))throw Error('Invalid mission path');
  const generated=ground.build(order),ftp=await files.connect(db,s);
  try{
- const paths=['db/events.xml','cfgeventspawns.xml'];if(order.treasureLoot){if(order.items.length!==1||order.items[0].className!=='SeaChest'||order.items[0].quantity!==1)throw Error('Invalid treasure container');paths.push('cfgspawnabletypes.xml');}
+ const paths=['db/events.xml','cfgeventspawns.xml'];if(order.treasureLoot){if(order.items.filter(i=>i.className==='SeaChest').length!==1||order.items.find(i=>i.className==='SeaChest').quantity!==1)throw Error('Invalid treasure container');paths.push('cfgspawnabletypes.xml');}
  const originals=[]; // FTP operations must be sequential.
  for(const path of paths)originals.push((await files.download(ftp,s.restartMissionPath+'/'+path,0,8*1024*1024)).toString('utf8'));
  if(originals.some(x=>/name=["']ItemExtinction[0-9a-f]{24}["']/.test(x)))throw Error('Existing shop events require reconciliation');
