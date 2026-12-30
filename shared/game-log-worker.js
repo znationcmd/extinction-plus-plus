@@ -40,33 +40,12 @@ async function deliveryNotices({client,loadDb,saveDb}){
  }if(changed)await saveDb(db);
 }
 // Artwork is resolved from the user's existing messages in their designated Discord channels.
-const RSS_ARTWORK={
- '1438673703138361545':'1587874457018695852',
- '1586991677447340072':'1587874780776759537',
- '1395844207981101158':'1587875438871445574',
- '1586991621407383784':'1587875032544317500',
- '1485390576118398976':'1587876002678448180',
- '1586993521972220014':'1587876203489132575'
-};
-const rssArtCache=new Map();
-async function rssArtwork(channel){
- const messageId=RSS_ARTWORK[channel.id];if(!messageId)return null;
- const cached=rssArtCache.get(channel.id);if(cached&&Date.now()-cached.at<300000)return cached.url;
- try{
-  const msg=await channel.messages.fetch(messageId);
-  const image=msg.attachments.find(a=>a.contentType?.startsWith('image/'))?.url||
-    msg.embeds.find(e=>e.image?.url||e.thumbnail?.url)?.image?.url||
-    msg.embeds.find(e=>e.thumbnail?.url)?.thumbnail?.url;
-  const url=image&&/^https:\/\//.test(image)?image:null;
-  rssArtCache.set(channel.id,{url,at:Date.now()});return url;
- }catch(error){console.warn('RSS artwork not accessible in channel '+channel.id+': '+(error?.message||String(error)));return null;}
-}
 async function deliver({client,loadDb,saveDb}){
  let db=await loadDb();const ids=(db.liveAlerts||[]).filter(a=>!a.sentAt&&(!a.retryAt||Date.parse(a.retryAt)<=Date.now())).slice(0,30).map(a=>a.id);
  for(const id of ids){db=await loadDb();const alert=db.liveAlerts?.find(a=>a.id===id&&!a.sentAt);if(!alert)continue;
- try{if(alert.recipientUserId){const guild=await client.guilds.fetch(alert.guildId);const member=await guild.members.fetch(alert.recipientUserId);await member.send({content:alert.content.slice(0,1900),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;await saveDb(db);continue;}const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');if(alert.adminOnly){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=await g.roles.fetch();if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&o.id!==client.user.id&&!(roles.get(o.id)?.permissions.has(P.Administrator))))throw Error('Salon administrateur non vérifié.');}if(alert.privateStaff){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=require('../dashboard/lib/faction-fiche.cjs').staffRoles(db.guilds?.[g.id],g.id);const permitted=new Set([g.id,client.user.id,...roles]);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&!permitted.has(o.id)))throw Error('Salon privé non vérifié.');}const artwork=alert.embed?await rssArtwork(channel):null;
+ try{if(alert.recipientUserId){const guild=await client.guilds.fetch(alert.guildId);const member=await guild.members.fetch(alert.recipientUserId);await member.send({content:alert.content.slice(0,1900),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;await saveDb(db);continue;}const channel=await client.channels.fetch(alert.channelId);if(channel?.guildId!==alert.guildId||!channel.isTextBased()||!channel.send)throw new Error('Salon inaccessible.');if(alert.adminOnly){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=await g.roles.fetch();if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&o.id!==client.user.id&&!(roles.get(o.id)?.permissions.has(P.Administrator))))throw Error('Salon administrateur non vérifié.');}if(alert.privateStaff){const g=await client.guilds.fetch(alert.guildId);const P=require('discord.js').PermissionFlagsBits;const roles=require('../dashboard/lib/faction-fiche.cjs').staffRoles(db.guilds?.[g.id],g.id);const permitted=new Set([g.id,client.user.id,...roles]);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)!==false||channel.permissionOverwrites.cache.some(o=>o.allow.has(P.ViewChannel)&&!permitted.has(o.id)))throw Error('Salon privé non vérifié.');}const artwork=alert.embed?await require('./rss-artwork-archive.cjs').ensure(channel,db,saveDb):null;
  const decorated=alert.embed?{...alert.embed,...(artwork?{thumbnail:{url:artwork}}:{}),
-  ...(RSS_ARTWORK[channel.id]?{footer:{text:'CMD EXTINCTION ++ RSS • '+(alert.kind==='player'?'Journal des survivants':alert.kind==='death'?'Killfeed':'Journal de construction')}}:{})}:null;
+  ...(require('./rss-artwork-archive.cjs').SOURCES[channel.id]?{footer:{text:'CMD EXTINCTION ++ RSS • '+(alert.kind==='player'?'Journal des survivants':alert.kind==='death'?'Killfeed':'Journal de construction')}}:{})}:null;
  await channel.send({...(decorated?{embeds:[decorated]}:{content:alert.content.slice(0,1900)}),allowedMentions:{parse:[]},nonce:live.digest(alert.id).slice(0,24),enforceNonce:true});alert.sentAt=new Date().toISOString();delete alert.error;}
  catch(e){alert.attempts=(alert.attempts||0)+1;alert.error='Envoi Discord indisponible. Vérifie le salon et les permissions du bot.';alert.retryAt=new Date(Date.now()+Math.min(300000,15000*2**Math.min(alert.attempts,5))).toISOString();}
  await saveDb(db);
