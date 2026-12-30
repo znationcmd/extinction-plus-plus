@@ -87,7 +87,7 @@ function queryPlayers(s){
  sock.on('message',buf=>{
  if(buf.length>=9&&buf.readInt32LE(0)===-1&&buf[4]===0x41&&!challenge){challenge=true;buf.copy(req,5,5,9);sock.send(req,e=>{if(e)finish(null);});return;}
  if(buf.length<6||buf.readInt32LE(0)!==-1||buf[4]!==0x44)return;
- let off=6,named=0;for(let i=0;i<buf[5];i++){if(off>=buf.length)return finish(null);off++;const end=buf.indexOf(0,off);if(end<0||end+9>buf.length)return finish(null);if(end>off)named++;off=end+9;}finish({count:buf[5],named});
+ let off=6,named=0,names=[];for(let i=0;i<buf[5];i++){if(off>=buf.length)return finish(null);off++;const end=buf.indexOf(0,off);if(end<0||end+9>buf.length)return finish(null);if(end>off){named++;names.push(buf.toString('utf8',off,end));}off=end+9;}finish({count:buf[5],named,names});
  });
  sock.connect(ep.port,ep.ip,()=>sock.send(req,e=>{if(e)finish(null);}));
  });
@@ -98,7 +98,7 @@ async function inspect(db,s,deps={}){
   service.configured(s)?service.status(db,s).catch(()=>null):Promise.resolve(null),
   probe(s).catch(()=>null),queryPlayers(s).catch(()=>null)
  ]);
- console.log('RSS A2S PLAYER '+targets.target(s)?.key+' '+JSON.stringify(roster)+' info='+String(udp?.players)+' api='+String(api?.players));
+ console.log('RSS A2S PLAYER '+targets.target(s)?.key+' '+JSON.stringify(roster&&{count:roster.count,named:roster.named})+' info='+String(udp?.players)+' api='+String(api?.players));
  const state=normalizeStatus(api?.status);
  const up=state==='unknown'&&udp?'online':state;
  const players=up==='offline'||up==='transition'?null:(validInt(udp?.players)??validInt(api?.players));
@@ -250,4 +250,4 @@ async function handle(i,{client,loadDb}){
  }
  await i.reply({ephemeral:true,content:'Commande inconnue.'});return true;
 }
-module.exports={start,handle,staff,isDayz,servers,inspect,parseInfo,endpoint,normalizeStatus,visibleRows,payload,CHANNEL};
+module.exports={queryPlayers,start,handle,staff,isDayz,servers,inspect,parseInfo,endpoint,normalizeStatus,visibleRows,payload,CHANNEL};
