@@ -46,6 +46,8 @@ export default async function Home() {
         </Link>
       </div>
 
+      <section className="card mt-6 space-y-3"><h3 className="text-xl font-black">📖 Besoin d’aide pour configurer les commandes ?</h3><p className="text-white/70">Guide pour les fondateurs : connexion des serveurs, tarifs, rôles staff, panier et livraisons DayZ.</p><Link href="/guide-commandes" prefetch={false} className="btn btn-primary inline-block">📖 Guide de configuration des commandes</Link></section>
+
       <section id="applications" className="mt-8 scroll-mt-28">
         <span id="modules" className="sr-only">Modules</span>
         <div className="mb-4">
