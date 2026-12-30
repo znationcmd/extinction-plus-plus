@@ -41,8 +41,9 @@ export async function discord(path, token) {
     const wait=Math.min(3000,Math.max(250,Math.ceil(Number(body.retry_after||0.75)*1000)));
     await new Promise(resolve=>setTimeout(resolve,wait));
     res=await fetch(`https://discord.com/api/v10${path}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(res.status===429&&cached)return cached.data;
+    if(res.status===429&&cached&&cached.expires>Date.now())return cached.data;
   }
+  if(!res.ok)console.warn('DISCORD API FAILURE',path.replace(/\d{15,22}/g,'guild'),res.status);
   if(!res.ok)throw Object.assign(new Error(res.status===429?'Discord limite temporairement les requêtes. Réessaie dans un instant.':res.status>=500?'Discord est temporairement indisponible.':'Connexion Discord expirée ou accès refusé.'),{status:res.status===429||res.status>=500?503:res.status===401?401:403});
   const data=await res.json();
   discordCache.set(cacheKey,{data,expires:Date.now()+(path==='/users/@me/guilds'?60000:30000)});
