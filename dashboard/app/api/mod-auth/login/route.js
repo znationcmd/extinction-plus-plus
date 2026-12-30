@@ -22,10 +22,11 @@ export async function GET(req) {
     const state = isDayz?'cmddayz.'+seal({typ:'cmddayz_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,bridgeState,expires:Date.now()+600000}):bridge==='https://cmd-ark-portail-production.up.railway.app' ? 'cmdark.'+seal({typ:'cmdark_oauth',nonce:crypto.randomBytes(24).toString('hex'),bridgeTarget:bridge,expires:Date.now()+600000}) : crypto.randomBytes(32).toString('hex');
     const url = new URL('https://discord.com/oauth2/authorize');
     url.search = new URLSearchParams({ client_id: process.env.CLIENT_ID, response_type: 'code', redirect_uri: `${origin()}/api/mod-auth/callback`, scope: isDayz?'identify':'identify guilds guilds.members.read', state }).toString();
+    if(requestUrl.searchParams.get('prompt')==='consent')url.searchParams.set('prompt','consent');
     const res = NextResponse.redirect(url);
     const staffGuild=requestUrl.searchParams.get('guildId');
     const next=requestUrl.searchParams.get('next');
-    const returnTo=['shop','shop-admin'].includes(next)&&/^\d{15,22}$/.test(staffGuild||'')?'/'+next+'?guildId='+staffGuild:next==='groups'?'/groups':'/select-discord';
+    const returnTo=['shop','shop-admin'].includes(next)&&/^\d{15,22}$/.test(staffGuild||'')?'/'+next+'?guildId='+staffGuild:next==='shop'?'/shop':next==='groups'?'/groups':'/select-discord';
     res.cookies.set(bridge==='https://cmd-ark-portail-production.up.railway.app'?'cmd_ark_discord_oauth':'extinction_mod_oauth', seal({ typ: 'discord_login', state, returnTo, bridgeTarget:bridge, bridgeState:bridgeState||null, expires: 0 }), { ...cookieOptions });
     return res;
   } catch(e) { return failure(e); }
