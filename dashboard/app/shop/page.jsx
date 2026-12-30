@@ -1,3 +1,4 @@
+import scope from '../../lib/dayz-scope.cjs';
 import VehicleCE from '../../components/VehicleCE';
 import CmdShopGrid from '../../components/CmdShopGrid';
 import DayZShopCatalog from '../../components/DayZShopCatalog';
@@ -7,7 +8,7 @@ import games from '../../lib/games.cjs';
 import ShopPosition from '../../components/ShopPosition';
 import ModuleEditor from '../../components/ModuleEditor';
 import Shell from '../../components/Shell';
-import { publicShop } from '../../lib/public-shop';
+import { publicShop, publicDayzScope } from '../../lib/public-shop';
 import {activeGuild} from '../../lib/dashboard-auth';
 
 function shopServer(server) {
@@ -23,18 +24,18 @@ function shopServer(server) {
 export default async function Shop({searchParams}) {
   const query=await searchParams;let admin=false,id=query.guildId;
   try{const active=await activeGuild();if(!id)id=active;admin=active===id;}catch{}
-  const shops=await publicShop(id);
+  const [shops,selection]=await Promise.all([publicShop(id),publicDayzScope(id)]);
   const db=admin?await readDb():null;
   const servers=admin?[...new Map([
     ...(db.guilds?.[id]?.servers||[]), ...(db.connectedServers||[]).filter(server=>server.guildId===id)
-  ].filter(server=>server.id&&(!server.guildId||server.guildId===id))
+  ].filter(server=>server.id&&(!server.guildId||server.guildId===id)&&scope.allowed(selection,server))
     .map(shopServer).filter(Boolean).map(server=>[server.id,server])).values()]:[];
   shops.sort((a,b)=>(a.category||'').localeCompare(b.category||'','fr')||(a.type||'').localeCompare(b.type||'','fr')||String(a.name||'').localeCompare(String(b.name||''),'fr'));
 
   return (
     <Shell>
       <h2 className="mb-6 text-4xl font-black">{shops.some(i=>i.cmdCatalog)?"SHOP CMD EXTINCTION — DAYZ":"Shop"}</h2>
-      {shops.some(i=>i.cmdCatalog)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)}/>}
+      {(shops.some(i=>i.cmdCatalog)||selection?.platforms?.length>0)&&<CmdShopGrid items={shops.filter(i=>i.cmdCatalog)} selection={selection}/>}
       {(!shops.some(i=>i.cmdCatalog)||shops.some(i=>!i.cmdCatalog))&&<div className="card mb-6">
         <h3 className="text-2xl font-black">Shop par serveur / map</h3>
         <p className="mt-2 text-white/70">Créer un item : /shop create jeu: DayZ serveur: MonServeur map: Sakhal name: Kit prix: 100</p>
@@ -44,7 +45,7 @@ export default async function Shop({searchParams}) {
         {shops.filter(i=>!i.cmdCatalog).map(i => (
           <div className="card" key={i.id || i.name}>
             <h3 className="text-2xl font-black">{i.name}</h3>
-            <p>{i.guild || i.guildId || 'Global'} — {i.server || i.serverId || 'Serveur'} — {i.map || 'Map'}</p>
+            <p>{scope.PLATFORMS[i.game]||i.game||'Jeu'} — {i.server || i.serverId || 'Serveur'} — {i.map || 'Map'}</p>
             <p>Prix : {i.price || 0}</p>
             <p>{i.category || 'Sans catégorie'}{i.type ? ' · '+i.type : ''}</p>
             <p>ID : {i.id || '—'}</p>{(['dayz_restart','bridge_restart'].includes(i.deliveryMode)||i.deliveryMode==='manual'&&i.positionMap)&&<ShopPosition item={i}/>}
@@ -53,8 +54,8 @@ export default async function Shop({searchParams}) {
         {!shops.length && <div className="card md:col-span-2 xl:col-span-3">Aucun item. Utilise /shop create.</div>}
       </div>
     {admin&&<VehicleCE items={shops.filter(i=>i.cmdVehicle)}/>}
-    {admin&&<DayZShopCatalog items={catalog.items} servers={servers} sourceCommit={catalog.sourceCommit}/>}
-    {admin&&<ModuleEditor endpoint="/api/shop" fields={[{"name": "name", "label": "Nom", "required": true}, {"name": "game", "label": "Jeu"}, {"name": "serverId", "label": "Serveur (ID ou nom)"}, {"name": "enabled", "label": "Activé", "type": "boolean"}, {"name": "server", "label": "Nom du serveur"}, {"name": "map", "label": "Carte"}, {"name": "price", "label": "Prix banque", "type": "integer"}, {"name":"cmdPricePending","label":"Prix proposé : en attente de validation (décocher après vérification)","type":"boolean"},{"name":"vehicleLifetimeHours","label":"Véhicule CE : durée (heures, pas une échéance de location garantie)","type":"integer"},{"name":"vehicleRestockSeconds","label":"Véhicule CE : délai de réapparition (secondes)","type":"integer"},{"name":"vehicleRespawn","label":"Véhicule CE : respawn au point fixe","type":"boolean"}, {"name": "category", "label": "Catégorie"},{"name":"type","label":"Type d’objet"}, {"name":"deliveryMode","label":"Méthode de livraison","options":{"bridge_restart":"ARK : adaptateur au sol / redémarrage installé","dayz_vehicle_ce":"Véhicule DayZ — Central Economy (test requis)","dayz_restart":"DayZ PC / Xbox / PlayStation : position au redémarrage","manual":"Staff (tous jeux)","rcon":"RCON ARK","cftools":"DayZ PC via CFTools + GameLabs installé","bridge":"Adaptateur de jeu installé"}},{name:'kitItems',label:'Kit : JSON (ex. [{"className":"BandageDressing","quantity":2}])'},{"name":"className","label":"Classe de l’objet pour l’adaptateur"},{"name":"quantity","label":"Quantité pour l’adaptateur","type":"integer"},{"name": "blueprint", "label": "Blueprint ou ID ARK"}, {"name": "hidden", "label": "Masqué", "type": "boolean"}]} />}</Shell>
+    {admin&&<DayZShopCatalog items={catalog.items} servers={servers} selection={selection} sourceCommit={catalog.sourceCommit}/>}
+    {admin&&<ModuleEditor endpoint="/api/shop" dayzSelection={selection} serverOptions={servers} fields={[{"name": "name", "label": "Nom", "required": true}, {"name": "game", "label": "Jeu"}, {"name": "serverId", "label": "Serveur (ID ou nom)"}, {"name": "enabled", "label": "Activé", "type": "boolean"}, {"name": "server", "label": "Nom du serveur"}, {"name": "map", "label": "Carte"}, {"name": "price", "label": "Prix banque", "type": "integer"}, {"name":"cmdPricePending","label":"Prix proposé : en attente de validation (décocher après vérification)","type":"boolean"},{"name":"vehicleLifetimeHours","label":"Véhicule CE : durée (heures, pas une échéance de location garantie)","type":"integer"},{"name":"vehicleRestockSeconds","label":"Véhicule CE : délai de réapparition (secondes)","type":"integer"},{"name":"vehicleRespawn","label":"Véhicule CE : respawn au point fixe","type":"boolean"}, {"name": "category", "label": "Catégorie"},{"name":"type","label":"Type d’objet"}, {"name":"deliveryMode","label":"Méthode de livraison","options":{"bridge_restart":"ARK : adaptateur au sol / redémarrage installé","dayz_vehicle_ce":"Véhicule DayZ — Central Economy (test requis)","dayz_restart":"DayZ PC / Xbox / PlayStation : position au redémarrage","manual":"Staff (tous jeux)","rcon":"RCON ARK","cftools":"DayZ PC via CFTools + GameLabs installé","bridge":"Adaptateur de jeu installé"}},{name:'kitItems',label:'Kit : JSON (ex. [{"className":"BandageDressing","quantity":2}])'},{"name":"className","label":"Classe de l’objet pour l’adaptateur"},{"name":"quantity","label":"Quantité pour l’adaptateur","type":"integer"},{"name": "blueprint", "label": "Blueprint ou ID ARK"}, {"name": "hidden", "label": "Masqué", "type": "boolean"}]} />}</Shell>
   );
 }
 

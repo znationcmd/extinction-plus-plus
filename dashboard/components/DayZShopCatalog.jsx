@@ -1,9 +1,10 @@
 'use client';
 
+import scope from '../lib/dayz-scope.cjs';
 import {useMemo,useState} from 'react';
 
 const pageSize = 24;
-export default function DayZShopCatalog({items,servers,sourceCommit}) {
+export default function DayZShopCatalog({items,servers,sourceCommit,selection}) {
   const [query,setQuery] = useState('');
   const [category,setCategory] = useState('');
   const [type,setType] = useState('');
@@ -56,7 +57,7 @@ export default function DayZShopCatalog({items,servers,sourceCommit}) {
       <label>Classe<input className="input mt-2" value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}} /></label>
       <label>Catégorie<select className="input mt-2" value={category} onChange={event=>{setCategory(event.target.value);setType('');setPage(0);}}><option value="">Toutes</option>{options([...new Set(items.map(item=>item.category))])}</select></label>
       <label>Type<select className="input mt-2" value={type} onChange={event=>{setType(event.target.value);setPage(0);}}><option value="">Tous</option>{options(types)}</select></label>
-      <label>Carte<select className="input mt-2" value={map} onChange={event=>{setMap(event.target.value);setPage(0);}}><option value="">Toutes</option>{options(['Chernarus','Livonia','Sakhal','Nasdara'])}</select></label>
+      <label>Carte<select className="input mt-2" value={map} onChange={event=>{setMap(event.target.value);setPage(0);}}><option value="">Toutes</option>{options(selection?scope.distinct(selection.platforms.flatMap(p=>selection.mapsByPlatform[p]||[])).filter(n=>items.some(i=>i.maps.some(m=>scope.mapKey(m)===scope.mapKey(n)))):scope.OFFICIAL)}</select></label>
     </div>
     <p>{filtered.length} classes · <a className="underline" href={"https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/"+sourceCommit}>Central Economy de Bohemia Interactive</a></p>
     <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

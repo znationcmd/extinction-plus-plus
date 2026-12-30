@@ -1,3 +1,4 @@
+import scope from '../../lib/dayz-scope.cjs';
 import SetupGuide from '../../components/SetupGuide';
 import ServerImageEditor from '../../components/ServerImageEditor';
 import ServerActions from '../../components/ServerActions';
@@ -15,7 +16,7 @@ async function getServers() {
       (g.servers || []).map(s => ({ ...s, guildId: s.guildId || guildId }))),
     ...Object.values(db.ownerConfigs || {}).flatMap(cfg => cfg.servers || [])
   ];
-  return [...new Map(servers.map(s => [s.id, s])).values()];
+  const id=Object.keys(db.guilds||{})[0]||Object.keys(db.ownerConfigs||{})[0];return [...new Map(servers.map(s => [s.id, s])).values()].filter(s=>scope.allowedServer(db,id,s));
 }
 
 export default async function Servers() {
@@ -23,7 +24,7 @@ export default async function Servers() {
 
   return (
     <Shell>
-      <h2 className="mb-6 text-4xl font-black">Serveurs</h2><SetupGuide/>
+      <h2 className="mb-6 text-4xl font-black">Serveurs</h2><a href="/owner-config#dayz-platforms" className="btn bg-white/10 mb-4">Modifier mes plateformes et cartes DayZ</a><SetupGuide/>
 
       <div className="card mb-6">
         <h3 className="text-2xl font-black">Serveurs ajoutés depuis Discord</h3>

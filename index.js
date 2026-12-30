@@ -214,7 +214,7 @@ client.on('interactionCreate', async interaction => {
     else if(shopControl.startsWith('cmdshop:')&&!shopControl.startsWith('cmdshop:buy:')&&typeof interaction.deferUpdate==='function')await interaction.deferUpdate();
     if(interaction.isChatInputCommand()){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
     const db = await loadDb();
-    const catalogUI=require('./shared/cmd-shop-ui');const catalog=require('./dashboard/lib/cmd-shop.cjs');
+    const scope=require('./dashboard/lib/dayz-scope.cjs');const catalogUI=require('./shared/cmd-shop-ui');const catalog=require('./dashboard/lib/cmd-shop.cjs');
     const catalogBuy=interaction.isButton()&&(interaction.customId||'').startsWith('cmdshop:buy:');
     let shopUrl;try{shopUrl=new URL(config.SHOP_URL||'http://localhost:3000/shop');shopUrl.searchParams.set('guildId',interaction.guildId);}catch{}
     if(catalogBuy){await interaction.deferReply({ephemeral:true});interaction.reply=async options=>{if(typeof options==='string')return interaction.editReply(options);const {ephemeral,flags,...rest}=options;return interaction.editReply(rest);};}
@@ -396,10 +396,11 @@ Le token est chiffré dans la base.`);
           whitelistPath, whitelistEnabled: !!whitelistPath, shopEnabled:true, battlepassEnabled:true,
           createdAt:new Date().toISOString()
         };
+        if(scope.isDayz(server)){const found=await require('./dashboard/lib/dayz-discovery.cjs').discover(secureStore.getGuildToken(db,interaction.guildId),server);Object.assign(server,{map:found.map,ip:found.ip,port:found.port,mapIdentity:found,...(found.game?{game:found.game,platform:found.platform}:{})});}scope.requireServer(db,interaction.guildId,server);
         cfg.servers = cfg.servers || [];
-        cfg.servers.push(server);
+        cfg.servers.push(scope.newIdentity(server));
         db.connectedServers = db.connectedServers || [];
-        db.connectedServers.push(server);
+        db.connectedServers.push(scope.newIdentity(server));
         await saveDb(db);
         return interaction.editReply(`✅ Serveur Nitrado lié : **${name}**
 Service ID: **${serviceId}**
@@ -581,14 +582,14 @@ ${answer}`);
         const rconPassword = interaction.options.getString('rcon_password') || '';
         const rconProtocol=interaction.options.getString('rcon_protocol')||'';
         const image = interaction.options.getString('image') || '';require('./dashboard/lib/server-images.cjs').validateUrl(image);
-        cfg.servers.push({ id:`${Date.now()}_${Math.random().toString(36).slice(2,6)}`, game, name, map, platform, provider, nitradoId, nitradoServiceId:nitradoId, ip, port, rconHost, rconPort, rconProtocol, rconPassword:secureStore.encrypt(rconPassword), image, enabled:true, createdAt:new Date().toISOString() });
+        const server=scope.newIdentity({ id:`${Date.now()}_${Math.random().toString(36).slice(2,6)}`, game, name, map, platform, provider, nitradoId, nitradoServiceId:nitradoId, ip, port, rconHost, rconPort, rconProtocol, rconPassword:secureStore.encrypt(rconPassword), image, enabled:true, createdAt:new Date().toISOString() });if(scope.isDayz(server)&&server.provider==='nitrado'&&secureStore.getGuildToken(db,interaction.guildId)&&(server.ip||server.nitradoId)){const found=await require('./dashboard/lib/dayz-discovery.cjs').discover(secureStore.getGuildToken(db,interaction.guildId),server);Object.assign(server,{map:found.map,ip:found.ip,port:found.port,nitradoId:found.nitradoId,nitradoServiceId:found.nitradoId,mapIdentity:found,...(found.game?{game:found.game,platform:found.platform}:{})});}scope.requireServer(db,interaction.guildId,server);cfg.servers.push(server);
         await saveDb(db);
         return interaction.reply({ ephemeral:true, content:`✅ Serveur ajouté : **${name}** — ${game} — ${map}
 Hébergeur: **${provider}**
 Nitrado ID: **${nitradoId || 'non'}**
 RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'}**` });
       }
-      return interaction.reply({ ephemeral:true, content: cfg.servers.length ? cfg.servers.map(s=>`• **${s.id}** — **${s.name}** — ${s.game} — ${s.map} — ${s.provider || 'other'} — Nitrado:${s.nitradoId || s.nitradoServiceId || 'non'} — RCON:${(s.rconHost && s.rconPort) ? 'oui' : 'non'}`).join('\n') : 'Aucun serveur.' });
+      return interaction.reply({ ephemeral:true, content: cfg.servers.filter(s=>scope.allowedServer(db,interaction.guildId,s)).length ? cfg.servers.filter(s=>scope.allowedServer(db,interaction.guildId,s)).map(s=>`• **${s.id}** — **${s.name}** — ${s.game} — ${s.map} — ${s.provider || 'other'} — Nitrado:${s.nitradoId || s.nitradoServiceId || 'non'} — RCON:${(s.rconHost && s.rconPort) ? 'oui' : 'non'}`).join('\n') : 'Aucun serveur.' });
     }
 
     if (interaction.commandName === 'whitelist-panel') {
@@ -642,14 +643,14 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           hidden:false,
           createdAt:new Date().toISOString()
         };
-        cfg.shop.push(item);
+        scope.requireItem(db,interaction.guildId,item);cfg.shop.push(item);
         await saveDb(db);
         return interaction.reply({ ephemeral:true, content:`✅ Item créé : **${item.name}**\nID: **${item.id}**` });
       }
       if (sub === 'list') {
         const game = interaction.options.getString('jeu');
         const server = interaction.options.getString('serveur');
-        let items = cfg.shop || [];
+        let items = (cfg.shop || []).filter(i=>scope.itemAllowed(db,interaction.guildId,i));
         if (game) items = items.filter(i=>i.game===game);
         if (server) items = items.filter(i=>String(i.serverId||i.server||'').toLowerCase()===server.toLowerCase());
         if(items.some(i=>i.cmdCatalog&&!i.hidden))return interaction.reply(catalogUI.root(db,interaction.guildId,shopUrl?.toString()));
@@ -658,7 +659,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       }
       if (sub === 'recompense' || sub === 'retirer') {
         const item = cfg.shop.find(row => row.id === interaction.options.getString('id', true));
-        if (!item || item.deliveryMode !== 'dayz_restart' || item.hidden || item.enabled === false) {
+        if (!item || !scope.itemAllowed(db,interaction.guildId,item) || item.deliveryMode !== 'dayz_restart' || item.hidden || item.enabled === false) {
           throw new Error('Article DayZ actif au redémarrage introuvable.');
         }
         const server = rconTools.findServer(db, interaction.guildId, item.serverId || item.server);
@@ -688,7 +689,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
         const z = catalogBuy?null:interaction.options.getInteger('z');
         const y = catalogBuy?null:interaction.options.getNumber('y');
         let item = (cfg.shop || []).find(i=>i.id===id);
-        if (!item) return interaction.reply({ ephemeral:true, content:'❌ Item introuvable.' });
+        if (!item||!scope.itemAllowed(db,interaction.guildId,item)) return interaction.reply({ ephemeral:true, content:'❌ Article ou carte non disponible sur ce Discord. Aucun débit.' });
 
         if(catalogBuy&&(!item.cmdCatalog||String(item.price)!==interaction.customId.split(':')[3]))return interaction.reply({ephemeral:true,content:'Le prix ou l’article a changé. Recharge le shop.'});
         if(item.cmdCatalog){const status=catalog.effective(db,interaction.guildId,item);if(!status.available)return interaction.reply({ephemeral:true,content:'❌ '+status.reason+' — aucun débit.'});}

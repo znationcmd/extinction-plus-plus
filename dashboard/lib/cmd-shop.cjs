@@ -1,4 +1,5 @@
 'use strict';
+const scope=require('./dayz-scope.cjs');
 const crypto=require('node:crypto'), source=JSON.parse(require('node:zlib').gunzipSync(Buffer.from(require('./cmd-shop-data.cjs'),'base64'))), restart=require('./restart-shop.cjs'), contents=require('./shop-items.cjs');
 if(!source.groups.some(g=>g.variants.some(v=>v.className==='DigitalCodeLock')))source.groups.push({sku:'digital-code-lock',name:'Cadenas digital',category:'Construction',type:'item',price:50000,variants:[{className:'DigitalCodeLock',quantity:1,standardMaps:['Chernarus','Livonia','Nasdara','Sakhal']}]});
 for(const [sku,name,cls,price] of [['battery-9v','Pile 9 V','Battery9V',500],['electronic-repair-kit','Kit de réparation électronique','ElectronicRepairKit',5000]])if(!source.groups.some(g=>g.variants.some(v=>v.className===cls)))source.groups.push({sku,name,category:'Construction',type:'item',price,variants:[{className:cls,quantity:1}]});
@@ -6,8 +7,9 @@ const categories=[...new Set(source.groups.map(g=>g.category))];
 const imageUrl=cls=>cls?'https://dayz.zipang.games/thumbs/items/'+encodeURIComponent(cls)+'.webp':null;
 const sourceUrl=cls=>cls?'https://dayz.zipang.games/fr/items/'+encodeURIComponent(cls)+'/':null;
 const formatPrice=n=>new Intl.NumberFormat('fr-FR').format(n)+' €';
-function mapName(s){const m=String(s?.map||'').toLowerCase();return m.includes('sakhal')?'Sakhal':m.includes('nasdar')?'Nasdara':m.includes('chernarus')?'Chernarus':m.includes('livonia')||m.includes('enoch')?'Livonia':String(s?.map||'').trim()||null;}
+function mapName(s){return scope.mapName(s?.map)||null;}
 function ready(db,g,s,item){
+ if(s&&!scope.allowedServer(db,g,s))return {ok:false,reason:'Plateforme ou carte non sélectionnée pour ce Discord'};
  if(item.cmdVehicle)return {ok:false,reason:'Véhicule : respawn CE et livraison à valider sur cette carte'};
  if(item.cmdPricePending===true)return {ok:false,reason:'Prix proposé à valider par le staff'};
  if(item.deliveryMode!=='dayz_restart')return {ok:false,reason:'Mode de livraison à vérifier'};
@@ -30,7 +32,7 @@ function sync(db,g,servers){
  const cfg=db.guilds?.[g];if(!cfg)return {changed:false,added:0,total:0,ready:0};
  const shop=cfg.shop||=([]);const existing=new Map(shop.map(r=>[r.id,r]));
  let changed=false,added=0,active=0,total=0;
- for(const s of servers){for(const row of rowsFor(g,s)){
+ for(const s of servers){if(!scope.allowedServer(db,g,s))continue;for(const row of rowsFor(g,s)){
  total++;const current=existing.get(row.id);
  if(current?.cmdCatalog&&row.cmdVehicle&&!current.cmdVehicle){Object.assign(current,{cmdVehicle:true,category:'Véhicules',deliveryMode:'dayz_vehicle_ce',vehicleLifetimeHours:168,vehicleRestockSeconds:300,vehicleRespawn:true,eventMaps:row.eventMaps,enabled:false,cmdCatalogReady:false});changed=true;}
  const status=ready(db,g,s,current||row);

@@ -1,3 +1,4 @@
+import scope from '../../../lib/dayz-scope.cjs';
 import { guarded } from '../../../lib/dashboard-auth';
 import { NextResponse } from 'next/server';
 import {publicServer} from '../../../lib/servers';
@@ -13,7 +14,7 @@ async function handleGET() {
       servers: [
         ...(db.connectedServers || []),
         ...Object.values(db.guilds || {}).flatMap(g => g.servers || [])
-      ].map(publicServer)
+      ].filter(s=>scope.allowedServer(db,Object.keys(db.guilds||{})[0],s)).map(publicServer)
     });
   } catch (error) {
     return NextResponse.json({
