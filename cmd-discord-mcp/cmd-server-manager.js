@@ -1074,6 +1074,12 @@ async function mutate(action,payload){
 async function prepareServerIcon(file){
  if(!file)throw Error('Choisis une photo.');
  const filename=String(file.name||'');
+ const header=new Uint8Array(await file.slice(0,6).arrayBuffer());
+ const gif=String.fromCharCode(...header);
+ if(gif==='GIF87a'||gif==='GIF89a'){
+  if(file.size>2099000)throw Error('GIF trop volumineux : 2 Mo maximum.');
+  return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve('data:image/gif;base64,'+String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('GIF illisible'));reader.readAsDataURL(file)});
+ }
  if(!(/^image\//i.test(file.type)||/\.(heic|heif|jpg|jpeg|png|webp)$/i.test(filename)))throw Error('Choisis une image JPEG, PNG, WebP ou HEIC compatible.');
  if(file.size>30*1024*1024)throw Error('Photo trop volumineuse (30 Mo maximum).');
  const blobUrl=URL.createObjectURL(file);
