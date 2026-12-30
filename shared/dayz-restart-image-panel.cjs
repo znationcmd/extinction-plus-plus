@@ -4,7 +4,7 @@ const {renderCountdownGif}=require('./dayz-restart-countdown-image.cjs');
 const CHANNEL='1517230501360963676';
 const MARKER='RSS DAYZ RESTART PANEL';
 const MAPS=['NASDARA','SAKHAL'];
-let busy=false,timer=null;
+let busy=false,timer=null,readArchive=null;
 function nextFromParis(hhmm,now=Date.now()){
  const m=/^(\d{1,2}):(\d{2})$/.exec(hhmm||'');if(!m||+m[1]>23||+m[2]>59)return null;
  const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -44,7 +44,10 @@ async function tick(client){
   if(!message){console.warn('RSS restart GIF: panel not found among last 100 messages');return;}
   const rows=extract(message);
   if(!rows){console.warn('RSS restart GIF: schedule could not be parsed from existing panel');return;}
-  const gif=await renderCountdownGif(rows,{frames:10,now:Date.now()});
+  const archive=readArchive?await readArchive():null;
+  const base64=archive?.restartImageArchive?.imageBase64;
+  const background=base64?Buffer.from(base64,'base64'):null;
+  const gif=await renderCountdownGif(rows,{frames:10,now:Date.now(),background});
   const attachment=new AttachmentBuilder(gif,{name:'extinction-dayz-restart.gif'});
   const embed={title:'⏱️ REDÉMARRAGES DAYZ — COMPTE À REBOURS',description:rows.map(r=>'**'+r.name+' — PLAYSTATION** : <t:'+Math.floor(r.next/1000)+':R> · <t:'+Math.floor(r.next/1000)+':t>').join('\n'),image:{url:'attachment://extinction-dayz-restart.gif'},footer:{text:MARKER},color:0x7037ad};
   await message.edit({content:'',embeds:[embed],files:[attachment],attachments:[],allowedMentions:{parse:[]}});
@@ -52,5 +55,5 @@ async function tick(client){
  }catch(e){console.warn('RSS restart GIF update failed',e.code||e.message);}
  finally{busy=false;}
 }
-function start(client){if(timer)return;setTimeout(()=>tick(client),15000).unref?.();timer=setInterval(()=>tick(client),60000);timer.unref?.();}
+function start(client,loadDb){if(timer)return;readArchive=loadDb;setTimeout(()=>tick(client),15000).unref?.();timer=setInterval(()=>tick(client),60000);timer.unref?.();}
 module.exports={start,tick,extract,nextFromParis};
