@@ -18,16 +18,18 @@ function nextFromParis(hhmm,now=Date.now()){
  return null;
 }
 function extract(message,now=Date.now()){
- const body=[message.content||'',...(message.embeds||[]).flatMap(e=>[e.title||'',e.description||'',...(e.fields||[]).map(f=>f.name+' '+f.value),e.footer?.text||''])].join('\n');
+ const embeds=message.embeds||[];
+ const body=[message.content||'',...embeds.flatMap(e=>[e.title||'',e.description||'',...(e.fields||[]).map(f=>f.name+' '+f.value),e.footer?.text||''])].join('\n');
  if(!body.includes(MARKER))return null;
  const rows=[];
  for(const name of MAPS){
   const pos=body.toUpperCase().indexOf(name);
   if(pos<0)return null;
-  const other=MAPS.filter(n=>n!==name).map(n=>body.toUpperCase().indexOf(n,pos+name.length)).filter(i=>i>pos);const chunk=body.slice(pos,other.length?Math.min(...other):pos+220);
-  const hhmm=chunk.match(/(?:[01]?\d|2[0-3]):[0-5]\d/g)?.at(-1);
-  if(!hhmm)return null;
-  const next=nextFromParis(hhmm,now);if(!next)return null;
+  const section=body.slice(pos+name.length);
+  const hhmm=section.match(/(?:[01]?\d|2[0-3]):[0-5]\d/)?.[0];
+  const stamp=section.match(/<t:(\d{10}):[Rtf]>/)?.[1];
+  const next=stamp&&Number(stamp)*1000>now?Number(stamp)*1000:nextFromParis(hhmm,now);
+  if(!next){console.warn('RSS restart GIF missing time for '+name,JSON.stringify(section.slice(0,100)));return null;}
   rows.push({name,next});
  }
  return rows;
