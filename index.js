@@ -944,7 +944,7 @@ async function publishOfficialPortal(bot){
  const recent=await channel.messages.fetch({limit:100});
  const existing=recent.find(m=>m.author.id===bot.user.id&&m.content===marker);
 
- const state=await loadDb();const saved=state.officialPortalArchive?.['1587904910962331770'];let bytes=saved?.base64?Buffer.from(saved.base64,'base64'):null;let filename=saved?.filename||'portal.png';
+ const archivePool=await appStore.ready();await archivePool.query('CREATE TABLE IF NOT EXISTS cmd_portal_archive (source_id text PRIMARY KEY, filename text NOT NULL, image bytea NOT NULL)');const sourceId='1587904910962331770';let entry=(await archivePool.query('SELECT filename,image FROM cmd_portal_archive WHERE source_id=$1',[sourceId])).rows[0];let bytes=entry?.image||null;let filename=entry?.filename||'portal.png';if(!bytes){const state=await loadDb();const saved=state.officialPortalArchive?.[sourceId];if(saved?.base64){bytes=Buffer.from(saved.base64,'base64');filename=saved.filename||filename;}}
  if(!bytes){
  let source=existing?.attachments.size?existing:await channel.messages.fetch('1587904910962331770').catch(()=>null);
  if(!source){for(const c of channel.guild.channels.cache.values()){if(c.id===channel.id||!c.messages?.fetch)continue;source=await c.messages.fetch('1587904910962331770').catch(()=>null);if(source)break;}}
@@ -954,7 +954,7 @@ async function publishOfficialPortal(bot){
  const res=await fetch(image,{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Portal image HTTP '+res.status);
  bytes=Buffer.from(await res.arrayBuffer());
  if(!bytes.length||bytes.length>8*1024*1024)throw Error('Portal image size');
-filename=a?.name||'portal.png';const latest=await loadDb();latest.officialPortalArchive||={};latest.officialPortalArchive['1587904910962331770']={filename,base64:bytes.toString('base64')};await saveDb(latest);const check=await loadDb();if(check.officialPortalArchive?.['1587904910962331770']?.base64!==bytes.toString('base64'))throw Error('archive verification failed');console.log('OFFICIAL PORTAL ARCHIVED 1587904910962331770 bytes='+bytes.length);}
+filename=a?.name||'portal.png';}if(!entry){await archivePool.query('INSERT INTO cmd_portal_archive(source_id,filename,image) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[sourceId,filename,bytes]);entry=(await archivePool.query('SELECT filename,image FROM cmd_portal_archive WHERE source_id=$1',[sourceId])).rows[0];if(!entry?.image?.equals(bytes))throw Error('archive verification failed');console.log('OFFICIAL PORTAL ARCHIVED IN SEPARATE TABLE '+sourceId+' bytes='+bytes.length);}
  if(existing?.attachments.size&&existing.components.length)return;
  const payload={content:marker,files:[{attachment:bytes,name:filename}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
  const posted=existing?await existing.edit(payload):await channel.send(payload);
