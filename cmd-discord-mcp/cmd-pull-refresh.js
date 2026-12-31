@@ -33,10 +33,17 @@
   function eligible(target){
     if(!target?.closest||!$(".sphere-app")||blocked())return false;
     if(target.closest("input,textarea,select,[contenteditable=true],"+
-      ".server-rail,.rail-folder-wrap,.user-dock,.cmd-modal,.add-modal,"+
-      "#csm-server-menu,.channel-composer,.channel-compose-wrap,[role=dialog]"))return false;
-    // Les noms de salons sont des liens : on doit aussi pouvoir tirer dessus.
-    // L'interaction normale d'un lien est conservée si le mouvement reste court.
+      ".server-rail,.rail,.rail-folder-wrap,.user-dock,.cmd-modal,.add-modal,"+
+      ".cmd-server-channels,.cmd-server-panel,.discord-channel-list,.side,.threads,.friendsPanel,"+
+      "#csm-server-menu,.channel-composer,.channel-compose-wrap,[role=dialog],[role=menu],[data-cmd-drag-handle],nav,aside"))return false;
+    // Do not steal a swipe from scrollable menus, even at their upper edge.
+    // Keep refresh available for the conversation and the main page.
+    if(!target.closest("#channelMessages,.channel-messages")){
+      for(let node=target;node&&node!==document.body;node=node.parentElement){
+        const {overflowY}=getComputedStyle(node);
+        if(/auto|scroll|overlay/.test(overflowY)&&node.scrollHeight>node.clientHeight+2)return false;
+      }
+    }
     return topOfScroll(target);
   }
   function chip(){
@@ -96,6 +103,7 @@
   },{passive:true});
   document.addEventListener("touchmove",event=>{
     if(!tracking||busy||event.touches.length!==1)return;
+    if($(".cmd-organizer-source")){tracking=false;hide();return}
     const dy=event.touches[0].clientY-startY;
     const dx=event.touches[0].clientX-startX;
     if(dy<0||Math.abs(dx)>Math.abs(dy)*.8){tracking=false;hide();return}

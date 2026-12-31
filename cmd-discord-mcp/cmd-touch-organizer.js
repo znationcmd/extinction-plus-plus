@@ -81,6 +81,8 @@
   if(!node||!key)return;
   if(e.target.closest("a[href]")?.classList.contains("railAdd"))return;
   e.stopPropagation(); // The legacy server-sorter must not start a competing gesture.
+  // Touch is arbitrated separately: normal swipes keep native scrolling.
+  if(e.pointerType==="touch")return;
   gesture={id:e.pointerId,el:node,key,from:folderId(node),x:e.clientX,y:e.clientY,ready:false,moved:false,timer:null};
   const g=gesture;g.timer=setTimeout(()=>activate(g),350);
  }
@@ -186,14 +188,52 @@
   saving=true;
   dropAction(g,target,e).catch(err=>notice(err.message||"Déplacement impossible",true)).finally(()=>{saving=false});
  }
+ // A touch gesture only prevents scrolling after a stationary long press.
+ function touchAdapter(event,touch){
+  return {target:event.target,pointerId:"touch:"+touch.identifier,pointerType:"touch-drag",
+   button:0,clientX:touch.clientX,clientY:touch.clientY,
+   preventDefault:()=>{if(event.cancelable)event.preventDefault()},
+   stopPropagation:()=>event.stopPropagation()};
+ }
+ function railTouchStart(e){
+  if(e.touches.length!==1){if(typeof gesture?.id==="string")cancel();return}
+  onRailDown(touchAdapter(e,e.changedTouches[0]));
+ }
+ function railTouchMove(e){
+  if(typeof gesture?.id!=="string")return;
+  if(e.touches.length!==1){cancel();return}
+  const touch=[...e.changedTouches].find(t=>"touch:"+t.identifier===gesture.id);
+  if(!touch)return;
+  if(gesture.ready&&!e.cancelable){cancel();return}
+  onRailMove(touchAdapter(e,touch));
+ }
+ function railTouchEnd(e){
+  if(typeof gesture?.id!=="string")return;
+  const touch=[...e.changedTouches].find(t=>"touch:"+t.identifier===gesture.id);
+  if(touch)onRailUp(touchAdapter(e,touch));
+ }
+ let globalRailListeners=false;
  function installRail(){
   const el=$("#railGuilds")||$("#msgRailGuilds");
   if(!el||el===rail)return;
+  if(gesture)cancel();
   rail=el;
+  if(rail.id==="msgRailGuilds")rail.closest("#app")?.classList.add("cmd-dm-nav");
+  if(rail.dataset.cmdRailGestures)return;
+  rail.dataset.cmdRailGestures="1";
   rail.addEventListener("pointerdown",onRailDown,true);
-  window.addEventListener("pointermove",onRailMove,true);
-  window.addEventListener("pointerup",onRailUp,true);
-  window.addEventListener("pointercancel",e=>{if(gesture?.id===e.pointerId)cancel()},true);
+  rail.addEventListener("touchstart",railTouchStart,{capture:true,passive:true});
+  rail.addEventListener("touchmove",railTouchMove,{capture:true,passive:false});
+  rail.addEventListener("touchend",railTouchEnd,{capture:true,passive:false});
+  rail.addEventListener("touchcancel",()=>{if(typeof gesture?.id==="string")cancel()},{capture:true,passive:true});
+  rail.addEventListener("contextmenu",e=>{if(gesture?.ready)e.preventDefault()},true);
+  if(!globalRailListeners){
+   globalRailListeners=true;
+   window.addEventListener("pointermove",onRailMove,true);
+   window.addEventListener("pointerup",onRailUp,true);
+   window.addEventListener("pointercancel",e=>{if(gesture?.id===e.pointerId)cancel()},true);
+   window.addEventListener("blur",()=>cancel());
+  }
   rail.addEventListener("click",e=>{if(Date.now()<(window.__suppressRailClick||0)){e.preventDefault();e.stopImmediatePropagation()}},true);
   // Silent gesture affordance: users can keep long-press dragging.
  }
@@ -279,7 +319,7 @@
    if(heading&&!heading.dataset.cmdDragHandle){
     heading.dataset.cmdDragHandle="true";
     heading.title="Appui long pour déplacer ce bloc";
-    heading.style.touchAction="none";
+    heading.style.touchAction="pan-y pinch-zoom";
    }
   }
   if(profileApplied||main.dataset.cmdProfileMoving)return;
@@ -297,7 +337,7 @@
  }
  function profileDown(e){
   const head=e.target.closest?.("[data-cmd-drag-handle]");
-  if(!head||e.button!==0&&!["touch","pen"].includes(e.pointerType))return;
+  if(!head||e.pointerType==="touch"||e.button!==0&&!["touch","pen"].includes(e.pointerType))return;
   const section=head.closest("[data-cmd-card-key]");
   if(!section||!profileMain?.contains(section)||profileGesture)return;
   const g={id:e.pointerId,section,y:e.clientY,x:e.clientX,active:false,moved:false};
@@ -330,6 +370,26 @@
  window.addEventListener("pointermove",profileMove,true);
  window.addEventListener("pointerup",profileEnd,true);
  window.addEventListener("pointercancel",profileEnd,true);
+ // Profile headings retain reorder by long press while allowing ordinary swipes.
+ document.addEventListener("touchstart",e=>{
+  if(e.touches.length!==1){if(typeof profileGesture?.id==="string")profileEnd({pointerId:profileGesture.id,preventDefault(){},stopPropagation(){}});return}
+  profileDown(touchAdapter(e,e.changedTouches[0]));
+ },{passive:true});
+ document.addEventListener("touchmove",e=>{
+  const g=profileGesture;if(typeof g?.id!=="string")return;
+  const t=[...e.changedTouches].find(x=>"touch:"+x.identifier===g.id);
+  if(!t)return;
+  if(e.touches.length!==1||g.active&&!e.cancelable){profileEnd(touchAdapter(e,t));return}
+  profileMove(touchAdapter(e,t));
+ },{passive:false});
+ document.addEventListener("touchend",e=>{
+  const t=[...e.changedTouches].find(x=>"touch:"+x.identifier===profileGesture?.id);
+  if(t)profileEnd(touchAdapter(e,t));
+ },{passive:false});
+ document.addEventListener("touchcancel",e=>{
+  const t=[...e.changedTouches].find(x=>"touch:"+x.identifier===profileGesture?.id);
+  if(t){const g=profileGesture;g.moved=false;profileEnd(touchAdapter(e,t))}
+ },{passive:true});
 
  const style=document.createElement("style");style.textContent=[
  ".cmd-organizer-toast{position:fixed;z-index:100000;bottom:calc(70px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:88vw;background:#312046;color:white;padding:11px 16px;border-radius:13px;border:1px solid #c6a6e788;box-shadow:0 5px 30px #000a;font:700 12px system-ui;text-align:center;pointer-events:none}",
@@ -338,7 +398,16 @@
  ".cmd-organizer-ghost img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#26233d}",
  ".cmd-organizer-source{opacity:.28!important}",
  ".cmd-organizer-drop{outline:3px solid #b6f9ef!important;outline-offset:2px;box-shadow:0 0 17px #b6f9ef77!important}",
- "#railGuilds>[data-layout-key],#msgRailGuilds>[data-layout-key],#railGuilds [data-folder-child-key],#msgRailGuilds .folderChild{touch-action:none;-webkit-user-select:none;user-select:none}",
+ "/* Navigation: native touch and wheel scrolling in dashboard and DM layouts. */",
+ ".sphere-app .server-rail,.sphere-app.cmd-native-selected .server-rail,#app.cmd-dm-nav>.rail{overflow-y:auto!important;overflow-x:hidden!important;min-height:0;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom}",
+ ".sphere-app .server-rail>*:not(#railGuilds),#railGuilds>[data-layout-key],#msgRailGuilds>[data-layout-key],#app.cmd-dm-nav>.rail>*:not(#msgRailGuilds){flex-shrink:0}",
+ "#railGuilds>[data-layout-key],#msgRailGuilds>[data-layout-key],#railGuilds [data-folder-child-key],#msgRailGuilds .folderChild{touch-action:pan-y pinch-zoom!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}",
+ "#railGuilds img,#msgRailGuilds img{-webkit-user-drag:none}",
+ "#app.cmd-dm-nav{grid-template-rows:minmax(0,1fr)}",
+ "#app.cmd-dm-nav>.side,#app.cmd-dm-nav>.chat{min-height:0}",
+ "#app.cmd-dm-nav .threads,#app.cmd-dm-nav .friendsPanel,#app.cmd-dm-nav .msgs{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}",
+ ".sphere-app .cmd-server-channels,.sphere-app .discord-channel-list,.sphere-app .cmd-modal,.sphere-app .add-modal{min-height:0;-webkit-overflow-scrolling:touch}",
+ "@media(max-width:850px){.sphere-app.cmd-native-selected .cmd-server-channels{touch-action:pan-y pinch-zoom}.sphere-app .server-rail,#app.cmd-dm-nav>.rail{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}}",
  ".cmd-float-moving{box-shadow:0 0 0 3px #e0b6ff,0 14px 36px #000b!important;opacity:.9}",
  "[data-cmd-drag-handle]{-webkit-user-select:none;user-select:none;cursor:grab}",
  "[data-cmd-card-key].cmd-organizer-source{outline:2px dashed #caaaff;outline-offset:3px}"
