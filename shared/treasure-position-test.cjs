@@ -34,7 +34,10 @@ async function tick({loadDb,saveDb,now=Date.now(),raw=process.env.CMD_TREASURE_P
  const b=model.active(db,s);
  if(b&&!(b.staffTreasureTest===true&&b.status==='requested'&&!b.startedObservedAt))return report('waiting_active','existing_cycle_'+b.status);
  if((db.treasureHunts||[]).some(e=>e.guildId===r.guildId&&e.serverId===s.id&&e.status==='active'&&Date.parse(e.expiresAt)>now))return report('waiting_active','existing_hunt');
- const p=latest(db,s,r,now);
+ // An explicit operator-provided point (e.g. the player's last ADM screenshot) is
+ // not misrepresented as a newly observed position. Preserve source and bounds.
+ const supplied=r.point?.source==='user_supplied_adm_screenshot'&&[r.point.x,r.point.z].every(Number.isFinite)&&r.point.x>0&&r.point.z>0;
+ const p=supplied?{x:Math.round(r.point.x),z:Math.round(r.point.z),positionAt:null,source:r.point.source}:latest(db,s,r,now);
  if(!p)return report('waiting_position','recent_verified_disconnect_or_position_missing');
  try{
   const m=ground.validServer(db,r.guildId,s);if(!ground.validCoordinates(m,p.x,p.z))return report('blocked','position_outside_map');
@@ -47,8 +50,8 @@ async function tick({loadDb,saveDb,now=Date.now(),raw=process.env.CMD_TREASURE_P
   }else{
    batch=await queueGround(db,r.guildId,s,/^\d{15,22}$/.test(r.actorId||'')?r.actorId:'railway-operator',p.x,p.z,{treasure:true});
   }
-  batch.operatorRequestId=r.id;batch.operatorSource='railway-authorized-position-test';batch.operatorPositionAt=p.positionAt;
-  db.cmdTreasurePositionTest={id:r.id,status:'queued',batchId:batch.id,at:new Date(now).toISOString(),positionAt:p.positionAt};
+  batch.operatorRequestId=r.id;batch.operatorSource=p.source||'railway-authorized-position-test';batch.operatorPositionAt=p.positionAt;
+  db.cmdTreasurePositionTest={id:r.id,status:'queued',batchId:batch.id,at:new Date(now).toISOString(),positionAt:p.positionAt,positionSource:p.source||'dayz_adm'};
   await saveDb(db);console.info('SHOP TREASURE POSITION TEST '+r.id+' queued batch='+batch.id);
  }catch(e){db=await loadDb();if((db.restartBatches||[]).some(b=>b.operatorRequestId===r.id))return;return report('waiting_safe',/serveur doit être vide/.test(String(e.message))?'server_not_empty':'queue_preflight_unavailable');}
 }

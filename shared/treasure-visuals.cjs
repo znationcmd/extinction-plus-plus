@@ -41,6 +41,7 @@ async function updateHint(client,db,e,saveDb,now){
 }
 async function tick({client,loadDb,saveDb,now=Date.now(),owner=process.env.GUILD_ID}){
  if(!owner)return;const db=await loadDb();if(hunt.ensure(db,now,owner))await saveDb(db);
+ try{await require('./treasure-staff.cjs').tick({client,db,saveDb,now,owner});}catch(e){console.warn('SHOP TREASURE STAFF WAITING',e.code||e.name);}
  // Notices are emitted independently of panel/FTP status, even if the game server is busy.
  // The power worker only proceeds after reading the persisted 15-minute deadline.
  for(const b of db.restartBatches||[]){if(b.guildId!==owner)continue;
