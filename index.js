@@ -259,6 +259,10 @@ client.on('messageCreate',message=>require('./shared/dayz-entertainment').messag
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
   try {
+    // Priorité aux boutons du statut DayZ : accusé de réception avant les autres traitements asynchrones.
+    if(String(interaction.customId||'').startsWith('cmd-dayz-status:')) {
+      if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
+    }
     if(interaction.isAutocomplete()&&interaction.commandName==='annuler'){
       if(!interaction.guildId)return interaction.respond([]);
       const db=await loadDb(),v=require('./dashboard/lib/vehicle-ce.cjs'),g=interaction.guildId,u=interaction.user.id,admin=interaction.guild?.ownerId===u||Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)),q=String(interaction.options.getFocused()||'').toLowerCase();
@@ -272,7 +276,6 @@ client.on('interactionCreate', async interaction => {
     }
     if(await require('./shared/treasure-visuals.cjs').handle(interaction,{loadDb,saveDb,isAdmin}))return;
     if(await require('./shared/dayz-entertainment').handle(interaction))return;
-    if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
     if(await require('./shared/rss-tickets').aiHandle(interaction,{loadDb,saveDb,client}))return;
     if(await require('./shared/rss-tickets').handle(interaction,{loadDb,saveDb,client}))return;
     const shopControl=interaction.customId||'';
