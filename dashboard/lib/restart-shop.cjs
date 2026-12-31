@@ -5,7 +5,7 @@ function validate(s){
  if(!s.restartShopEnabled)return;
  if(!['dayz_pc','dayz_ps','dayz_xbox'].includes(s.game))throw new Error('La livraison au redémarrage concerne DayZ PC, Xbox et PlayStation.');
  if(!/^\/[A-Za-z0-9_./-]{1,220}$/.test(s.restartMissionPath||'')||s.restartMissionPath.includes('..')||s.restartMissionPath.endsWith('/'))throw new Error('Chemin FTP absolu de la mission requis, sans .. ni slash final.');
- if(!s.restartMapId||s.restartCEValidated!==true)throw new Error('Carte calibrée et livraison CE native validée requises.');
+ if(!s.restartMapId||s.restartValidated!==true)throw new Error('Carte calibrée et essai Object Spawner confirmé par le staff requis.');
  if(!Number.isInteger(s.restartBootSeconds)||s.restartBootSeconds<120||s.restartBootSeconds>3600)throw new Error('Délai de chargement de 120 à 3600 secondes requis.');
  if(!Array.isArray(s.restartClasses)||!s.restartClasses.length||s.restartClasses.some(c=>!/^[A-Za-z0-9_]{1,100}$/.test(c)))throw new Error('Liste des classes DayZ testées requise.');
 }
@@ -35,13 +35,13 @@ function begin(db,s,actorId){
  if(!queued.length)return null;
  // A pass order follows the last verified position on the same server until its batch is reserved.
  for(const d of queued.filter(d=>d.passCycle&&d.playerUid)){try{const p=require('./dayz-positions.cjs').choose(db,s.guildId,s,d.userId,{});if(p.playerUid!==d.playerUid||Date.parse(p.positionAt)<=Date.parse(d.positionAt||0))continue;const checked=prepare(db,s,{kitItems:JSON.stringify(d.items)},p);Object.assign(d,{x:checked.x,y:checked.y,z:checked.z,positionAt:p.positionAt,positionMode:p.positionMode});}catch{/* Retain the last verified reservation, never guess a spawn point. */}}
- const first=queued[0],ground=true,limit=100;
+ const first=queued[0],ground=first.y==null||s.restartCEValidated===true,limit=ground?100:500;
  const eligible=ground?(first.cartId?queued.filter(d=>d.y===first.y&&d.cartId===first.cartId&&d.userId===first.userId&&d.x===first.x&&d.z===first.z):[first]):queued.filter(d=>d.y!=null);
  const orders=[];let total=0;
  for(const d of eligible){const items=d.items||[],n=items.reduce((sum,i)=>sum+i.quantity,0);if(orders.length>=20||total+n>limit)break;prepare(db,s,{kitItems:JSON.stringify(items)},{x:d.x,y:d.y,z:d.z});orders.push(d);total+=n;}
  if(!orders.length)throw Error('Quantité de livraison non valide.');
- const ceOrder={id:orders[0].id,x:orders[0].x,z:orders[0].z,...(Number.isFinite(orders[0].y)?{y:orders[0].y}:{}),items:orders.flatMap(d=>d.items)};
- const objects=[];
+ const ceOrder=ground?{id:orders[0].id,x:orders[0].x,z:orders[0].z,...(Number.isFinite(orders[0].y)?{y:orders[0].y}:{}),items:orders.flatMap(d=>d.items)}:null;
+ const objects=ceOrder?[]:orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
  if(objects.length>500)throw new Error('500 objets maximum par lot ; réduire les commandes en attente.');
  const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),...(ceOrder?{ceOrder}:{}),createdAt:new Date().toISOString()};
  (db.restartBatches||=[]).push(batch);for(const d of orders)updateOrder(db,d.id,s.guildId,{status:'restart_reserved',restartBatchId:batch.id});return batch;
