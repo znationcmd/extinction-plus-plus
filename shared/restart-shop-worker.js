@@ -65,8 +65,18 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
     recover.error?.includes('Cycle interrompu') &&
     (db.deliveries||[]).some(d=>recover.orderIds?.includes(d.id)&&d.status==='restart_uncertain')){
    const found=findServer(db,recover.guildId,recover.serverId);
-   if(found && recover.staffGroundTest===true && recover.ceOrder &&
-      require('./cmd-shop-ground-test.cjs').validBatch(db,{...found,guildId:recover.guildId},recover)){
+   // Companion validation expects restart_reserved, but a failed cycle marks
+   // every order restart_uncertain. Restore statuses in memory for validation,
+   // and roll back all changes if any CE/coordinate check fails.
+   const restoreRows=(db.deliveries||[]).filter(d=>recover.orderIds?.includes(d.id)&&d.guildId===recover.guildId);
+   const previousStates=restoreRows.map(d=>({d,status:d.status}));
+   for(const row of restoreRows)row.status='restart_reserved';
+   let recoveryValid=false;
+   try{recoveryValid=!!(found && recover.staffGroundTest===true && recover.ceOrder &&
+      require('./cmd-shop-ground-test.cjs').validBatch(db,{...found,guildId:recover.guildId},recover));}
+   catch(e){console.warn('SHOP RECOVERY VALIDATION ERROR '+String(e.message).slice(0,160));}
+   if(!recoveryValid)for(const row of previousStates)row.d.status=row.status;
+   if(recoveryValid){
      recover.safeStopRecovery20261231=true;
      recover.status='requested';
      recover.changedAt=now;
