@@ -26,7 +26,7 @@ function isHttpUrl(value) {
   return typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://'));
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.DirectMessages],partials:[require('discord.js').Partials.Channel] });
 client.once('clientReady',()=>publishOfficialPortal(client).catch(e=>console.warn('OFFICIAL PORTAL '+e.message)));
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
@@ -253,6 +253,7 @@ client.once('clientReady', () => {
 client.on('shardDisconnect',()=>{if(process.send)process.send({type:'discordReady',ready:false});});
 client.on('shardResume',()=>{if(process.send)process.send({type:'discordReady',ready:true});});
 
+client.on('messageCreate',message=>require('./shared/rss-quest-dm.cjs').message(message,{loadDb,saveDb}).catch(e=>console.warn('RSS QUEST DM',e.message)));
 client.on('messageCreate',message=>require('./shared/treasure-claims.cjs').message(message,{loadDb,saveDb}).catch(e=>console.warn('RSS treasure claim',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/dayz-entertainment').message(message).catch(e=>console.warn('RSS riddle answer',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
@@ -263,6 +264,11 @@ client.on('interactionCreate', async interaction => {
       const db=await loadDb(),v=require('./dashboard/lib/vehicle-ce.cjs'),g=interaction.guildId,u=interaction.user.id,admin=interaction.guild?.ownerId===u||Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)),q=String(interaction.options.getFocused()||'').toLowerCase();
       const choices=v.list(db,g,u,admin).filter(d=>['vehicle_queued','vehicle_active','vehicle_cancel_queued'].includes(d.status)).filter(d=>[d.id,d.itemName,d.map,d.userId].some(s=>String(s||'').toLowerCase().includes(q))).slice(0,25).map(d=>({name:(String(d.itemName||'Véhicule')+' — '+d.map+' · '+d.id.slice(0,8)).slice(0,100),value:d.id}));
       return interaction.respond(choices);
+    }
+    if(await require('./shared/rss-quest-dm.cjs').button(interaction,{loadDb,saveDb}))return;
+    if(interaction.isChatInputCommand()&&interaction.commandName==='quete'){
+      const reply=await require('./shared/rss-quest-dm.cjs').start(interaction,{loadDb});
+      return interaction.reply({content:reply,ephemeral:true});
     }
     if(await require('./shared/treasure-visuals.cjs').handle(interaction,{loadDb,saveDb,isAdmin}))return;
     if(await require('./shared/dayz-entertainment').handle(interaction))return;
@@ -920,7 +926,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       const dates=season?`\nDu ${new Date(season.startsAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} au ${new Date(season.endsAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}`:'';
       return interaction.reply({ephemeral:true,content:`🎖️ ${season?.name||bp.name||'Battle Pass historique'} — ${progress.xp} XP${dates}\n${levels.length?levels.map(l=>`Niveau ${l.level} : ${l.xp} XP — ${l.reward||0} banque${l.premium?' (piste premium)':progress.claimed?.includes(l.id)?' ✅':''}`).join('\n').slice(0,1600):'Aucun niveau configuré.'}`});
     }
-    if (interaction.commandName === 'quete' && ['quotidienne','photo','verifier'].includes(interaction.options.getSubcommand())) {
+    if (interaction.commandName === 'quetes-suivi' && ['quotidienne','photo','verifier'].includes(interaction.options.getSubcommand())) {
       const daily=require('./dashboard/lib/rss-daily-quests.cjs'),sub=interaction.options.getSubcommand();
       if(sub==='quotidienne'){
         if(interaction.channelId!==daily.CHANNEL_ID)throw new Error('Utilise le salon <#'+daily.CHANNEL_ID+'>.');
@@ -951,7 +957,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       await saveDb(db);
       return interaction.reply({ephemeral:true,content:result.complete?'✅ Quête terminée : 5 000 € crédités.':'✅ Preuve traitée.'});
     }
-    if (interaction.commandName === 'quete') {
+    if (interaction.commandName === 'quetes-suivi') {
       const selectedGame=interaction.options.getString('jeu')?require('./dashboard/lib/games.cjs').normalize(interaction.options.getString('jeu')):null,serverQuery=interaction.options.getString('serveur');const selectedServer=serverQuery?rconTools.findServer(db,interaction.guildId,serverQuery):null;if(serverQuery&&!selectedServer)throw new Error('Serveur introuvable.');
       const quests=(db.quests||[]).filter(q=>q.guildId===interaction.guildId&&q.enabled!==false&&(!selectedGame||!q.game||q.game===selectedGame)&&(!selectedServer||!q.serverId||[selectedServer.id,selectedServer.name].includes(q.serverId)));
       if(interaction.options.getSubcommand()==='liste')return interaction.reply({ephemeral:true,content:quests.length?quests.map(q=>{const key=require('./dashboard/lib/quests.cjs').period(q);const progress=(db.questProgress||[]).find(p=>p.guildId===interaction.guildId&&p.userId===interaction.user.id&&p.questId===q.id&&p.periodKey===key);return `**${q.title}** — ${q.game||'Tous jeux'} / ${q.serverId||'Tous serveurs'} — ${q.objective||''} — ${q.reward||0} banque / ${q.xp||0} XP — ${q.type||'once'}${q.eventType&&q.eventType!=='manual'?` — ${progress?.count||0}/${q.target}`:''} — ID : ${q.id}`;}).join('\n').slice(0,1900):'Aucune quête active.'});
