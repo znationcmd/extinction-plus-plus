@@ -32,6 +32,11 @@ test('role approval requires real authority and announcement contains no questio
  assert.equal(canApproveRole({...regular,permissions:{has:()=>true}},guild,role),true);
  const post=svc.announcementPayload(a);
  assert.equal(post.embeds[0].fields,undefined);
+ assert.match(post.embeds[0].title,/JOUR DE FÊTE/);
+ assert.equal(post.embeds[0].image.url,'attachment://recruitment-celebration.jpg');
+ assert.equal(post.files[0].name,'recruitment-celebration.jpg');
+ assert.equal(require('node:fs').existsSync(post.files[0].attachment),true);
+ assert.deepEqual(post.allowedMentions.users,[a.user_id]);
  assert.ok(post.embeds[0].description.includes(a.user_id));
  assert.deepEqual(post.allowedMentions.parse,[]);
  assert.equal(post.enforceNonce,true);

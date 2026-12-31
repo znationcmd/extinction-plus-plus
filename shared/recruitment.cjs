@@ -1,8 +1,12 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const {resolve}=require('node:path');
+const {statSync}=require('node:fs');
+const CELEBRATION_NAME='recruitment-celebration.jpg';
+const CELEBRATION_PATH=resolve(__dirname,'../assets',CELEBRATION_NAME);
 const PREFIX='cmd-recruit:v1:';
 const NONE={parse:[],repliedUser:false};
-const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, EMBED=1n<<14n, ADMIN=8n, MANAGE=1n<<5n, MANAGE_ROLES=1n<<28n;
+const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, EMBED=1n<<14n, ATTACH=1n<<15n, ADMIN=8n, MANAGE=1n<<5n, MANAGE_ROLES=1n<<28n;
 const QUESTIONS=game=>[
  {label:'Parmi ces activités, lesquelles connaissez-vous le mieux (PvE/PvP/RP/extraction shooters) ?',long:true},
  {label:'Êtes-vous majeur ?'},
@@ -84,12 +88,15 @@ function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
   if(!role||role.id===guild.id||role.guild?.id!==guild.id||role.managed)throw Error('Le rôle admin configuré est introuvable ou non attribuable');
   const bot=guild.members.me||await guild.members.fetchMe();
   if(!bot.permissions?.has(MANAGE_ROLES)||!(bot.roles?.highest?.comparePositionTo(role)>0)||role.editable===false)throw Error('Le rôle du bot doit être au-dessus du rôle admin et disposer de Gérer les rôles');
+  if(!announcement.permissionsFor(bot)?.has(ATTACH))throw Error('Le bot doit pouvoir joindre des fichiers dans le salon des annonces');
   return {staff,announcement,guild,role};
  }
- const announcementPayload=a=>({embeds:[{color:key==='ark'?0x8e44ad:0x3892b9,
- title:'🛡️ NOUVEL ADMINISTRATEUR — '+brand,
- description:'Félicitations à <@'+a.user_id+'> qui rejoint notre équipe d’administration ! 🎉\n\nBienvenue dans le staff de '+brand+' et bonne prise de fonction !',
+ const announcementPayload=a=>({embeds:[{color:key==='ark'?0xc58cff:0xe9ba57,
+ title:'🎉 JOUR DE FÊTE — '+brand,
+ description:'🥳 **Un grand bravo à <@'+a.user_id+'> !**\n\nAujourd’hui, notre équipe s’agrandit : nous avons le plaisir de t’accueillir en tant que nouvel administrateur !\n\nMerci pour ton engagement envers la communauté. Toute l’équipe te souhaite une belle aventure parmi nous !\n\n🎊 **Souhaitons ensemble la bienvenue à notre nouvelle recrue !**',
+ image:{url:'attachment://'+CELEBRATION_NAME},
  footer:{text:'Recrutement '+a.id}}],
+ files:[{attachment:CELEBRATION_PATH,name:CELEBRATION_NAME}],
  allowedMentions:{parse:[],users:[a.user_id]},nonce:nonce(a.id,'announcement'),enforceNonce:true});
  async function memberWithRole(guild,userId,role){
   const member=await guild.members.fetch({user:userId,force:true});
@@ -311,6 +318,7 @@ function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
   try{
    await init();
    if(ensure){
+    try{const img=statSync(CELEBRATION_PATH);if(!img.isFile()||!img.size)throw Error('Image vide');console.info('CMD RECRUITMENT '+key+' CELEBRATION IMAGE OK bytes='+img.size)}catch(e){console.warn('CMD RECRUITMENT '+key+' CELEBRATION IMAGE FAILED',e.code||e.message)}
     await ensurePanel(client).catch(e=>console.warn('CMD RECRUITMENT '+key+' PANEL FAILED',e.code||e.message));
     try{const config=await acceptanceConfig(client,null);console.info('CMD RECRUITMENT '+key+' ACCEPTANCE CONFIG OK role='+config.role.id+' announcement='+config.announcement.id)}
     catch(e){console.warn('CMD RECRUITMENT '+key+' ACCEPTANCE CONFIG FAILED',e.code||e.message)}
