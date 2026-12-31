@@ -85,7 +85,14 @@ if(hasDashboardBuild) {
 
 function attachBot() {
   if (stopping) return;
-  const bot=run('bot',[path.join(__dirname,'index.js')],__dirname,env);
+  // Keep the Discord worker below the Railway 500 MB container ceiling.
+  // The parent health server stays available while the worker reconnects.
+  const botEnv={...env,
+    NODE_OPTIONS:[String(env.NODE_OPTIONS||'').replace(/--max-old-space-size=\S+/g,'').trim(),'--max-old-space-size=256'].filter(Boolean).join(' '),
+    MALLOC_ARENA_MAX:'2',
+    UV_THREADPOOL_SIZE:'2'
+  };
+  const bot=run('bot',[path.join(__dirname,'index.js')],__dirname,botEnv);
   bot.on('message',m=>{if(m.type==='discordReady')discordReady=!!m.ready;});
   bot.on('exit',()=>{discordReady=false;});
 }
