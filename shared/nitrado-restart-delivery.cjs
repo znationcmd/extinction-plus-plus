@@ -64,7 +64,7 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
   const first=orders[0],found=findServer(db,first.guildId,first.serverId),s=found&&{...found,guildId:first.guildId};
   if(!s||s.id!==first.serverId){report(key,'server_missing',now);continue;}
   if(!enabled(s,owner)||!scope.allowedServer(db,s.guildId,s)){report(key,'disabled_or_outside_scope',now);continue;}
-  const active=model.active(db,s);if(active){report(key,'blocked_by_batch='+active.status,now);continue;}
+  const active=model.active(db,s),mergeEvent=Boolean(active?.staffTreasureTest&&active.status==='requested'&&!active.startedObservedAt);if(active&&!mergeEvent){report(key,'blocked_by_batch='+active.status,now);continue;}
   const oldestOrderAt=Math.min(...orders.map(d=>Date.parse(d.createdAt)).filter(Number.isFinite));
   if(!Number.isFinite(oldestOrderAt))continue;
   let info;try{info=await status(db,s);info={...info,status:String(info.status||'').trim().toLowerCase()};}catch(e){report(key,'panel_unavailable',now);continue;}
@@ -80,6 +80,7 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
   if(!old||old.identity!==identity)console.info('SHOP EXTERNAL WATCH READY '+String(s.map||s.id)+' status='+String(info.status)+' marker='+(epoch(info.lastStatusChange)!==null?'available':'transition-only'));
   if(next.signal&&next.signal.token!==old?.signal?.token)console.info('SHOP EXTERNAL RESTART DETECTED '+String(s.map||s.id)+' source='+(next.signal.kind||'nitrado'));
   const writeWatch=()=>{(db.externalRestartWatch||={})[key]=next;};
+  if(mergeEvent){if(JSON.stringify(old)!==JSON.stringify(next)){writeWatch();await saveDb(db);}report(key,'pending_event_merge'+(next.signal?' trigger_detected':''),now);continue;}
   // We intentionally wait a full load interval and require zero players.
   // This is a new controlled delivery cycle, not an unsafe external FTP write.
   const wait=Math.max(60,Math.min(3600,Number(s.restartBootSeconds)||300))*1000;

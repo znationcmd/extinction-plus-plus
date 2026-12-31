@@ -77,9 +77,13 @@ function cleanupFiles(p){
  const retired=retireEvents(p.updated[0],p.eventNames);ensureRetired(retired,p.updated[1]);
  return p.paths.map((path,i)=>path==='db/events.xml'?retired:path===CARGO?p.originals[i]:p.updated[i]);
 }
-async function plan(db,s,order,{connect=files.connect,download=files.download}={}){
+async function plan(db,s,order,{connect=files.connect,download=files.download,additionalOrders=[]}={}){
  if(!/^\/[A-Za-z0-9_./-]{1,220}$/.test(s.restartMissionPath||'')||s.restartMissionPath.includes('..'))throw Error('Invalid mission path');
- const generated=ground.build(order),ftp=await connect(db,s);
+ if(!Array.isArray(additionalOrders)||additionalOrders.length>19||additionalOrders.some(o=>o.treasureLoot)||new Set([order.id,...additionalOrders.map(o=>o.id)]).size!==additionalOrders.length+1)throw Error('Invalid combined CE delivery');
+ const generated=ground.build(order);
+ for(const o of additionalOrders){const a=ground.build(o);generated.events.push(...a.events);generated.positions.push(...a.positions);generated.count+=a.count;}
+ if(generated.count>100)throw Error('Combined CE delivery too large');
+ const ftp=await connect(db,s);
  try{
  const paths=[...BASE_PATHS];if(order.treasureLoot){if(order.items.filter(i=>i.className==='SeaChest').length!==1||order.items.find(i=>i.className==='SeaChest').quantity!==1)throw Error('Invalid treasure container');paths.push(CARGO);}paths.push(TYPES);
  const originals=[];
@@ -87,7 +91,7 @@ async function plan(db,s,order,{connect=files.connect,download=files.download}={
  ensureRetired(originals[0],originals[1]);
  const updated=[append(originals[0],'events',generated.events),append(originals[1],'eventposdef',generated.positions)];
  if(order.treasureLoot)updated.push(treasureCargo(originals[2],order.treasureLoot));
- const classes=[...new Set([...order.items,...(order.treasureLoot||[])].map(i=>i.className))];
+ const classes=[...new Set([...order.items,...(order.treasureLoot||[]),...additionalOrders.flatMap(o=>o.items)].map(i=>i.className))];
  updated.push(protectTypes(originals.at(-1),classes));
  const eventNames=generated.events.map(e=>e.match(/name="(ItemExtinction[0-9a-f]{24})"/)[1]);
  const p={paths,originalHashes:originals.map(hash),updatedHashes:updated.map(hash),count:generated.count,originals,updated,persistenceMode:'retire_96h',protectionSeconds:ground.PROTECTION_SECONDS,eventNames,protectedClasses:classes};
