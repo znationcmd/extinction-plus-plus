@@ -1,6 +1,10 @@
 'use strict';
 const dgram = require('node:dgram');
 const net = require('node:net');
+// Limit native image cache and parallelism on the 500 MB Railway bot.
+const sharp = require('sharp');
+sharp.cache(false);
+sharp.concurrency(1);
 const {randomUUID} = require('node:crypto');
 const {performance} = require('node:perf_hooks');
 const {ActionRowBuilder:Row, ButtonBuilder:Button, ButtonStyle:Style, PermissionFlagsBits:P} = require('discord.js');
