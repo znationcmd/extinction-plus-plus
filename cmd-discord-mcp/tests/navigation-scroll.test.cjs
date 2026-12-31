@@ -6,8 +6,8 @@ const path=require("node:path");
 const organizer=fs.readFileSync(path.join(__dirname,"../cmd-touch-organizer.js"),"utf8");
 const pull=fs.readFileSync(path.join(__dirname,"../cmd-pull-refresh.js"),"utf8");
 function events(obj={}){
- const listeners=new Map();
- return Object.assign(obj,{listeners,addEventListener(type,fn){listeners.set(type,[...(listeners.get(type)||[]),fn])},
+ const listeners=new Map(),listenerOptions=new Map();
+ return Object.assign(obj,{listeners,listenerOptions,addEventListener(type,fn,options){listeners.set(type,[...(listeners.get(type)||[]),fn]);listenerOptions.set(type,[...(listenerOptions.get(type)||[]),options])},
   fire(type,evt){for(const fn of listeners.get(type)||[])fn(evt)}});
 }
 function classList(){const s=new Set();return {add:x=>s.add(x),remove:x=>s.delete(x),contains:x=>s.has(x),toggle(x,v){v?s.add(x):s.delete(x)}}}
@@ -109,9 +109,46 @@ test("Android long hold exposes a dedicated grip and only that grip starts drag"
  win.fire("pointermove",move);assert.equal(move.prevented,true);
  win.fire("pointerup",move);assert.equal(item.classList.contains("cmd-organizer-source"),false);assert.equal(menu.removed,true);
 });
-test("Android pull-to-refresh never installs touch interceptors",()=>{
- const doc=events({}),win=events({});
- vm.runInNewContext(pull,{window:win,document:doc,navigator:{userAgent:"Android Chrome"}});
- assert.equal(doc.listeners.has("touchmove"),false);
- assert.equal(doc.listeners.has("touchstart"),false);
+function refreshFixture(android=true){
+ const body={};const root={scrollTop:0,scrollHeight:1600,clientHeight:800};
+ const owner={parentElement:body,scrollTop:800,scrollHeight:1600,clientHeight:800,closest(q){return q==="#channelMessages,.channel-messages,.cmd-server-panel"?this:null},matches:q=>q===".cmd-server-panel"};
+ const target={parentElement:owner,closest:q=>q==="#channelMessages,.channel-messages,.cmd-server-panel"?owner:null};
+ const menu={parentElement:body,closest:()=>true};
+ const indicators=[];let refreshed=0;
+ const doc=events({body,documentElement:root,scrollingElement:root,querySelector:q=>q===".sphere-app"?{}:q==="#workspace"?{dataset:{nativeGuildId:"guild"}}:q===".cmd-server-panel"?owner:null,
+   createElement:()=>({style:{setProperty(){}},classList:classList(),setAttribute(){}})});
+ body.appendChild=el=>indicators.push(el);
+ const win=events({scrollY:0,matchMedia:()=>({matches:true}),refreshEverything:async()=>{refreshed++;return true}});
+ vm.runInNewContext(pull,{window:win,document:doc,navigator:{userAgent:android?"Android Chrome":"iPhone"},getComputedStyle:node=>({overflowY:node===owner?"auto":"visible"}),setTimeout(){}});
+ const evt=(y,el=target)=>({target:el,touches:[{clientX:30,clientY:y}],preventDefault(){this.prevented=true},cancelable:true});
+ const swipe=(from,to,el=target)=>{doc.fire("touchstart",evt(from,el));const move=evt(to,el);doc.fire("touchmove",move);doc.fire("touchend",{touches:[]});return move};
+ return {doc,owner,menu,evt,swipe,refreshCount:()=>refreshed,indicators};
+}
+test("Android edge refresh uses exclusively passive touch listeners",()=>{
+ const {doc}=refreshFixture();
+ for(const type of ["touchstart","touchmove","touchend","touchcancel"]){
+  assert.ok(doc.listenerOptions.get(type)?.length);
+  assert.ok(doc.listenerOptions.get(type).every(options=>options.passive===true));
+ }
+});
+test("Android upward swipe at the bottom refreshes once without cancelling touch",()=>{
+ const f=refreshFixture();
+ const move=f.swipe(300,195);assert.equal(move.prevented,undefined);assert.equal(f.refreshCount(),1);
+});
+test("Android downward swipe at the top refreshes once without cancelling touch",()=>{
+ const f=refreshFixture();f.owner.scrollTop=0;
+ const move=f.swipe(100,210);assert.equal(move.prevented,undefined);assert.equal(f.refreshCount(),1);
+});
+test("Middle scrolling, short swipes and settings do not refresh",()=>{
+ const f=refreshFixture();f.owner.scrollTop=300;
+ assert.equal(f.swipe(300,180).prevented,undefined);assert.equal(f.refreshCount(),0);
+ f.owner.scrollTop=800;f.swipe(300,265);assert.equal(f.refreshCount(),0);
+ f.swipe(300,180,f.menu);assert.equal(f.refreshCount(),0);
+ f.doc.fire("touchstart",f.evt(300));f.owner.scrollTop=720;
+ f.doc.fire("touchmove",f.evt(180));f.doc.fire("touchend",{touches:[]});
+ assert.equal(f.refreshCount(),0);
+});
+test("iPhone upward swipe at the bottom is supported without blocking it",()=>{
+ const f=refreshFixture(false);const move=f.swipe(300,195);
+ assert.equal(move.prevented,undefined);assert.equal(f.refreshCount(),1);
 });
