@@ -1,0 +1,20 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const worker=require('../shared/restart-shop-worker'),ground=require('../shared/cmd-shop-ground-test.cjs');
+const g='1389518899107856405',u='1397096854159622285',now=Date.now();
+test('external restart batch rechecks empty server, then runs the existing CE cycle and cleans it once',async()=>{
+ const s={id:'nitrado-sakhal',guildId:g,game:'dayz_ps',map:'Sakhal',provider:'nitrado',nitradoServiceId:'20210143',ip:'95.156.250.108',port:11900,restartMissionPath:'/mission/dayzoffline.sakhal',restartMapId:'m',restartBootSeconds:120,enabled:true};
+ const d={id:'test-order',guildId:g,serverId:s.id,userId:u,deliveryMode:'dayz_restart',staffShop:true,price:0,staffCatalogTrial:true,staffTestPending:true,status:'staff_test_pending',x:5351,z:10151,y:null,items:[{className:'WeaponCleaningKit',quantity:1}],createdAt:new Date(now-300000).toISOString()};
+ const db={guilds:{[g]:{servers:[s]}},maps:[{id:'m',name:'Sakhal',guildId:g,serverId:s.id,game:s.game,worldCoordinates:true,public:true,cmdDzMap:'sakhal',xMin:0,yMin:0,xMax:15360,yMax:15360}],deliveries:[d],shopPurchases:[{...d}]};
+ const b=await ground.queueStaffCatalogTrial(db,s,{panelStatus:async()=>({status:'started',players:0}),checkClasses:async()=>[]});
+ b.externalRestart={token:'nitrado:'+now,observedAt:new Date(now).toISOString()};
+ let state='started',players=1,preflightJoin=false,plans=0;const actions=[];
+ const deps={loadDb:async()=>db,saveDb:async()=>{},status:async()=>({source:'nitrado',status:state,players}),power:async(_,__,action)=>{actions.push(action)},planCE:async()=>{plans++;if(preflightJoin)players=1;return {test:true}},applyCE:async()=>actions.push('apply'),restoreCE:async()=>actions.push('restore')};
+ await worker.tick({...deps,now});assert.equal(b.status,'requested');assert.equal(plans,0);assert.deepEqual(actions,[]);
+ players=0;preflightJoin=true;await worker.tick({...deps,now:now+30000});assert.equal(b.status,'requested');assert.deepEqual(actions,[]);
+ players=0;preflightJoin=false;await worker.tick({...deps,now:now+60000});assert.deepEqual(actions,['stop']);assert.equal(b.status,'waiting_stop');
+ state='stopped';await worker.tick({...deps,now:now+90000});assert.deepEqual(actions,['stop','apply','start']);assert.equal(b.status,'waiting_start');
+ state='started';await worker.tick({...deps,now:now+120000});await worker.tick({...deps,now:now+240000});assert.deepEqual(actions,['stop','apply','start','stop']);assert.equal(b.status,'ce_cleanup_stop');
+ state='stopped';await worker.tick({...deps,now:now+270000});assert.deepEqual(actions,['stop','apply','start','stop','restore','start']);
+ state='started';await worker.tick({...deps,now:now+300000});assert.equal(d.status,'restart_spawn_unverified');assert.equal(b.status,'complete');await worker.tick({...deps,now:now+330000});assert.equal(actions.filter(a=>a==='apply').length,1);assert.equal(d.price,0);
+});

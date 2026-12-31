@@ -7,6 +7,7 @@ const servers=require('./rcon-tools');
 const ce=require('./ce-shop-ftp');
 const groundTest=require('./cmd-shop-ground-test.cjs');
 const vehicle=require('../dashboard/lib/vehicle-ce.cjs');
+const externalRestart=require('./nitrado-restart-delivery.cjs');
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
@@ -43,27 +44,29 @@ function checkVehicleBatch(db,s,b){
  }
 }
 async function tick({loadDb,saveDb,now=Date.now(),...deps}){
- let db=await loadDb();for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=servers.findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
+ let db=await loadDb();try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer:servers.findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=servers.findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
  for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=servers.findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
   try{
    if(!s)throw new Error('Serveur absent.');
    if(['sending_stop','writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
    const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
+    if(b.externalRestart&&(!running(status)||!groundTest.empty(statusInfo))){if(now-Date.parse(b.createdAt)>30*60*1000)throw Error('Serveur non disponible et vide après redémarrage externe.');continue;}
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
-    if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await ce.plan(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
+    if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await (deps.planCE||ce.plan)(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
+    if(b.externalRestart){const current=await (deps.status||panel.status)(db,s);if(!running(current.status)||!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
-    b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await ce.apply(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
+    b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
     b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='waiting_start';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_start'){
     if(!running(status)){if(now-b.changedAt>900000)throw new Error('Démarrage non confirmé.');continue;}
     b.status='loading';b.startedObservedAt=now;await saveDb(db);
    }else if(b.status==='ce_cleanup_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw Error('CE cleanup stop not confirmed');continue;}
-    b.status='clearing';await saveDb(db);await ce.restore(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='ce_cleanup_start';b.changedAt=now;await saveDb(db);
+    b.status='clearing';await saveDb(db);await (deps.restoreCE||ce.restore)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='ce_cleanup_start';b.changedAt=now;await saveDb(db);
    }else if(b.status==='ce_cleanup_start'){
     if(!running(status)){if(now-b.changedAt>900000)throw Error('CE cleanup start not confirmed');continue;}b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }else if(b.status==='loading'){
