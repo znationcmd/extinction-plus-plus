@@ -6,12 +6,13 @@ const uid=()=>crypto.randomUUID();
 function serverOption(sc){return sc.addStringOption(o=>o.setName('serveur').setDescription('ID ou nom du serveur').setRequired(true));}
 function commands(){return [
  new SlashCommandBuilder().setName('battlepass').setDescription('Voir ton pass de combat, tes XP et tes récompenses'),
- new SlashCommandBuilder().setName('quete').setDescription('Quêtes pour tous les jeux')
+ new SlashCommandBuilder().setName('quetes-suivi').setDescription('Quêtes historiques et suivi')
  .addSubcommand(sc=>sc.setName('liste').setDescription('Voir les quêtes et leur progression').addStringOption(o=>o.setName('jeu').setDescription('Code du jeu, ex. ark ou dayz_pc')).addStringOption(o=>o.setName('serveur').setDescription('ID ou nom du serveur')))
  .addSubcommand(sc=>sc.setName('quotidienne').setDescription('Recevoir une quête DayZ en privé').addStringOption(o=>o.setName('categorie').setDescription('Type de mission').setRequired(true).addChoices({name:'Exploration',value:'exploration'},{name:'Chasse',value:'chasse'},{name:'Survie',value:'survie'})).addStringOption(o=>o.setName('serveur').setDescription('Serveur DayZ').setRequired(true)))
  .addSubcommand(sc=>sc.setName('photo').setDescription('Envoyer une photo pour une quête quotidienne').addStringOption(o=>o.setName('id').setDescription('ID de la quête').setRequired(true)).addIntegerOption(o=>o.setName('objectif').setDescription('Numéro de l’objectif').setRequired(true).setMinValue(1).setMaxValue(5)).addAttachmentOption(o=>o.setName('photo').setDescription('Capture d’écran').setRequired(true)))
  .addSubcommand(sc=>sc.setName('verifier').setDescription('Validation staff d’une photo').addStringOption(o=>o.setName('id').setDescription('ID de quête').setRequired(true)).addStringOption(o=>o.setName('preuve').setDescription('ID de preuve').setRequired(true)).addStringOption(o=>o.setName('decision').setDescription('Décision').setRequired(true).addChoices({name:'Approuver',value:'approve'},{name:'Refuser',value:'reject'})))
  .addSubcommand(sc=>sc.setName('preuve').setDescription('Soumettre une preuve au staff').addStringOption(o=>o.setName('id').setDescription('ID de la quête').setRequired(true)).addAttachmentOption(o=>o.setName('photo').setDescription('Preuve de réalisation').setRequired(true))),
+ new SlashCommandBuilder().setName('quete').setDescription('Recevoir une quête DayZ en message privé'),
  new SlashCommandBuilder().setName('prime').setDescription('Primes sur les joueurs et récompenses en monnaie virtuelle')
  .addSubcommand(sc=>serverOption(sc.setName('poser').setDescription('Réserver une prime sur une cible')).addStringOption(o=>o.setName('cible_uid').setDescription('UID du jeu de la cible').setRequired(true)).addIntegerOption(o=>o.setName('montant').setDescription('Montant prélevé dans ta banque').setRequired(true).setMinValue(1).setMaxValue(100000000)))
  .addSubcommand(sc=>serverOption(sc.setName('liste').setDescription('Voir les primes actives')))
