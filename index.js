@@ -920,6 +920,37 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
       const dates=season?`\nDu ${new Date(season.startsAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} au ${new Date(season.endsAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}`:'';
       return interaction.reply({ephemeral:true,content:`🎖️ ${season?.name||bp.name||'Battle Pass historique'} — ${progress.xp} XP${dates}\n${levels.length?levels.map(l=>`Niveau ${l.level} : ${l.xp} XP — ${l.reward||0} banque${l.premium?' (piste premium)':progress.claimed?.includes(l.id)?' ✅':''}`).join('\n').slice(0,1600):'Aucun niveau configuré.'}`});
     }
+    if (interaction.commandName === 'quete' && ['quotidienne','photo','verifier'].includes(interaction.options.getSubcommand())) {
+      const daily=require('./dashboard/lib/rss-daily-quests.cjs'),sub=interaction.options.getSubcommand();
+      if(sub==='quotidienne'){
+        if(interaction.channelId!==daily.CHANNEL_ID)throw new Error('Utilise le salon <#'+daily.CHANNEL_ID+'>.');
+        const s=rconTools.findServer(db,interaction.guildId,interaction.options.getString('serveur'));
+        if(!s||s.enabled===false||!/dayz/i.test(String(s.game||'')))throw new Error('Serveur DayZ introuvable.');
+        const category=interaction.options.getString('categorie');
+        const pool=(db.quests||[]).filter(q=>q.guildId===interaction.guildId&&q.enabled!==false&&(!q.serverId||[s.id,s.name].includes(q.serverId))&&String(q.category||q.kind||'').toLowerCase()===category);
+        if(!pool.length)throw new Error('Aucune mission '+category+' configurée pour ce serveur. Ajoute les objectifs depuis le dashboard.');
+        const template=pool[Math.floor(Math.random()*pool.length)];
+        const objectives=Array.isArray(template.objectives)?template.objectives:(template.objective?[template.objective]:[]);
+        const map=String(s.map||s.mapName||s.name);
+        // Persist before sending a DM; failure to DM must not award or duplicate a quest.
+        const q=daily.assign(db,{guildId:interaction.guildId,userId:interaction.user.id,serverId:s.id,map,category,objectives});
+        await saveDb(db);
+        const msg='📜 **Quête quotidienne EXTINCTION++ RSS**\\nCarte : '+map+'\\nCatégorie : '+category+'\\n'+objectives.map((o,n)=>(n+1)+'. '+o).join('\\n')+'\\nRécompense : 5 000 € après validation\\nID : '+q.id+'\\nEnvoie tes captures avec /quete photo dans le serveur.';
+        const sent=await interaction.user.send({content:msg,allowedMentions:{parse:[]}}).then(()=>true).catch(()=>false);
+        return interaction.reply({ephemeral:true,content:sent?'📩 Quête envoyée en message privé.':'⚠️ Quête enregistrée, mais tes messages privés Discord sont fermés. ID : '+q.id});
+      }
+      if(sub==='photo'){
+        const photo=interaction.options.getAttachment('photo');
+        if(!photo?.contentType?.startsWith('image/'))throw new Error('Une image est requise.');
+        const proof=daily.submitProof(db,{guildId:interaction.guildId,userId:interaction.user.id,questId:interaction.options.getString('id'),objectiveIndex:interaction.options.getInteger('objectif')-1,attachmentUrl:photo.url});
+        await saveDb(db);
+        return interaction.reply({ephemeral:true,content:'📸 Photo enregistrée. Vérification en attente. ID preuve : '+proof.id});
+      }
+      if(!isAdmin(interaction))throw new Error('Validation réservée aux administrateurs.');
+      const result=daily.review(db,{guildId:interaction.guildId,questId:interaction.options.getString('id'),proofId:interaction.options.getString('preuve'),approved:interaction.options.getString('decision')==='approve',reviewerId:interaction.user.id});
+      await saveDb(db);
+      return interaction.reply({ephemeral:true,content:result.complete?'✅ Quête terminée : 5 000 € crédités.':'✅ Preuve traitée.'});
+    }
     if (interaction.commandName === 'quete') {
       const selectedGame=interaction.options.getString('jeu')?require('./dashboard/lib/games.cjs').normalize(interaction.options.getString('jeu')):null,serverQuery=interaction.options.getString('serveur');const selectedServer=serverQuery?rconTools.findServer(db,interaction.guildId,serverQuery):null;if(serverQuery&&!selectedServer)throw new Error('Serveur introuvable.');
       const quests=(db.quests||[]).filter(q=>q.guildId===interaction.guildId&&q.enabled!==false&&(!selectedGame||!q.game||q.game===selectedGame)&&(!selectedServer||!q.serverId||[selectedServer.id,selectedServer.name].includes(q.serverId)));
