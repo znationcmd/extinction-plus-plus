@@ -43,10 +43,21 @@ async function tick({loadDb,saveDb,now=Date.now(),raw=process.env.CMD_TREASURE_P
   const m=ground.validServer(db,r.guildId,s);if(!ground.validCoordinates(m,p.x,p.z))return report('blocked','position_outside_map');
   let batch=b;
   if(batch){
-   if(!ground.validBatch(db,s,batch))return report('blocked','existing_batch_invalid');
-   // The old batch must still be wholly unstarted. Replace only the test's coordinates.
-   batch.ceOrder={...batch.ceOrder,x:p.x,z:p.z};delete batch.cePlan;delete batch.positionTestPendingId;
-   model.updateOrder(db,batch.orderIds[0],r.guildId,{x:p.x,z:p.z,y:null});
+   if(!ground.validBatch(db,s,batch)){
+    // Only replace an unstarted, free operator treasure reservation, never a
+    // normal order or a batch that might already have changed game files.
+    const d=(db.deliveries||[]).find(d=>d.id===batch.orderIds?.[0]&&d.guildId===r.guildId&&d.serverId===s.id);
+    if(!batch.staffGroundTest||batch.status!=='requested'||batch.startedObservedAt||batch.changedAt||batch.cePlan||batch.orderIds?.length!==1||!d||d.staffGroundTest!==true||d.price!==0||d.status!=='restart_reserved'||(db.shopPurchases||[]).some(a=>a.id===d.id))return report('blocked','existing_batch_invalid_not_safe_to_replace');
+    batch.status='rejected';batch.error='Ancien test non commencé remplacé par le point explicitement demandé.';batch.reviewedAt=new Date(now).toISOString();
+    model.updateOrder(db,d.id,r.guildId,{status:'cancelled'});
+    // queueGround revalidates the map, mission, empty server and real classes.
+    // Neither change is saved unless the fresh preflight succeeds.
+    batch=await queueGround(db,r.guildId,s,/^\d{15,22}$/.test(r.actorId||'')?r.actorId:'railway-operator',p.x,p.z,{treasure:true});
+   }else{
+    // The old batch must still be wholly unstarted. Replace only the test's coordinates.
+    batch.ceOrder={...batch.ceOrder,x:p.x,z:p.z};delete batch.cePlan;delete batch.positionTestPendingId;
+    model.updateOrder(db,batch.orderIds[0],r.guildId,{x:p.x,z:p.z,y:null});
+   }
   }else{
    batch=await queueGround(db,r.guildId,s,/^\d{15,22}$/.test(r.actorId||'')?r.actorId:'railway-operator',p.x,p.z,{treasure:true});
   }

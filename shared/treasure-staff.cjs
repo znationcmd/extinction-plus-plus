@@ -47,7 +47,7 @@ function payload(db,s,b,status){
 }
 async function tick({client,db,saveDb,now=Date.now(),owner,checkChannel=privateChannel}){
  const id=configuredId(owner);if(!id)return;
- const candidates=(db.restartBatches||[]).filter(b=>b.guildId===owner&&b.staffTreasureTest===true&&b.ceOrder&&(!['complete','reviewed','rejected'].includes(b.status)||(Date.parse(b.completedAt||b.createdAt)>now-hunt.HUNT_MS)||b.staffTreasureNotice));
+ const candidates=(db.restartBatches||[]).filter(b=>b.guildId===owner&&b.staffTreasureTest===true&&b.ceOrder&&(b.status!=='rejected'||b.staffTreasureNotice)&&(!['complete','reviewed','rejected'].includes(b.status)||(Date.parse(b.completedAt||b.createdAt)>now-hunt.HUNT_MS)||b.staffTreasureNotice));
  const c=await checkChannel(client,db,owner,id);
  if(!c){report('blocked_private_permissions_unverified');return;}
  report('verified '+c.id);

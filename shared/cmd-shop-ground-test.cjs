@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
+const {isDeepStrictEqual:same}=require('node:util');
 const pos=require('./cmd-dayz-positions.cjs');
 const cal=require('./cmd-shop-calibration.cjs');
 const model=require('../dashboard/lib/restart-shop.cjs');
@@ -28,12 +29,12 @@ function validBatch(db,s,b){
    const rows=b.orderIds.map(id=>(db.deliveries||[]).find(d=>d.id===id&&d.guildId===s.guildId&&d.serverId===s.id)),first=rows[0];
    if(!first||!first.userId||!validCoordinates(m,first.x,first.z)||first.x>=m.xMax-4||first.z>=m.yMax-4||b.ceOrder?.id!==first.id||b.ceOrder.x!==first.x||b.ceOrder.z!==first.z)return false;
    if(rows.some(d=>!d||d.staffShop!==true||d.price!==0||d.staffCatalogTrial!==true||d.staffTestPending!==true||d.userId!==first.userId||d.x!==first.x||d.z!==first.z||(rows.length>1&&(!first.cartId||d.cartId!==first.cartId))||!Array.isArray(d.items)))return false;
-   if(JSON.stringify(b.ceOrder.items)!==JSON.stringify(rows.flatMap(d=>d.items)))return false;
+   if(!same(b.ceOrder.items,rows.flatMap(d=>d.items)))return false;
    try{require('./ce-shop-ground.js').build(b.ceOrder);return true;}catch{return false;}
  }
- if(b.shopLockTrial){const m=validServer(db,s.guildId,s),d=(db.deliveries||[]).find(d=>d.id===b.orderIds?.[0]&&d.guildId===s.guildId&&d.serverId===s.id);return !!(d&&d.staffTestPending&&b.staffGroundTest&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds.length===1&&b.ceOrder?.id===d.id&&b.ceOrder.x===d.x&&b.ceOrder.z===d.z&&validCoordinates(m,d.x,d.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(d.items)&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock'&&Number.isSafeInteger(d.items[0].quantity)&&d.items[0].quantity>=1&&d.items[0].quantity<=100);}
+ if(b.shopLockTrial){const m=validServer(db,s.guildId,s),d=(db.deliveries||[]).find(d=>d.id===b.orderIds?.[0]&&d.guildId===s.guildId&&d.serverId===s.id);return !!(d&&d.staffTestPending&&b.staffGroundTest&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds.length===1&&b.ceOrder?.id===d.id&&b.ceOrder.x===d.x&&b.ceOrder.z===d.z&&validCoordinates(m,d.x,d.z)&&same(b.ceOrder.items,d.items)&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock'&&Number.isSafeInteger(d.items[0].quantity)&&d.items[0].quantity>=1&&d.items[0].quantity<=100);}
 
- if(isTreasure(b)){const m=validServer(db,s.guildId,s);return b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(treasureItems)&&JSON.stringify(b.ceOrder.treasureLoot)===JSON.stringify(treasureLoot);}
+ if(isTreasure(b)){const m=validServer(db,s.guildId,s);return b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&same(b.ceOrder.items,treasureItems)&&same(b.ceOrder.treasureLoot,treasureLoot);}
 
  const m=validServer(db,s.guildId,s);
  return !(b.staffPassTest===true&&b.staffLockTest===true)&&b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&Array.isArray(b.ceOrder.items)&&b.ceOrder.items.length===expectedItems(b.staffPassTest===true,b.staffLockTest===true).length&&expectedItems(b.staffPassTest===true,b.staffLockTest===true).every((item,i)=>b.ceOrder.items[i]?.className===item.className&&b.ceOrder.items[i]?.quantity===item.quantity);

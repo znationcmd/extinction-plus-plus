@@ -43,7 +43,7 @@ function checkVehicleBatch(db,s,b){
  for(const op of b.vehicleOps){
   const d=vehicle.row(db,b.guildId,op.id);if(!d||!b.orderIds.includes(op.id)||d.restartBatchId!==b.id||d.serverId!==s.id||d.status!==(op.action==='install'?'vehicle_install_reserved':'vehicle_cancel_reserved'))throw Error('Vehicle reservation changed');
   const expected=vehicle.operation(db,s,{...d,status:op.action==='install'?'vehicle_queued':'vehicle_cancel_queued'});
-  if(JSON.stringify(expected)!==JSON.stringify(op))throw Error('Vehicle operation changed');
+  if(!require('node:util').isDeepStrictEqual(expected,op))throw Error('Vehicle operation changed');
  }
 }
 async function tick({loadDb,saveDb,now=Date.now(),...deps}){
