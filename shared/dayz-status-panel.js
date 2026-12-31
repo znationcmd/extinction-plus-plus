@@ -249,10 +249,10 @@ async function handle(i,{client,loadDb}){
  }
  if(i.isButton()&&(id.startsWith(PREFIX+'confirm:')||id.startsWith(PREFIX+'cancel:'))){
   const nonce=id.split(':').pop(),c=confirmations.get(nonce);
-  if(!c||c.user!==i.user.id||c.guild!==i.guildId||c.expires<Date.now()){await i.reply({ephemeral:true,content:'Confirmation expirée ou non autorisée.'});return true;}
-  confirmations.delete(nonce);
-  if(id.startsWith(PREFIX+'cancel:')){await i.update({content:'Redémarrage annulé.',components:[]});return true;}
   await i.deferUpdate();
+  if(!c||c.user!==i.user.id||c.guild!==i.guildId||c.expires<Date.now()){await i.editReply({content:'Confirmation expirée ou non autorisée. Ouvre une nouvelle confirmation.',components:[]});return true;}
+  confirmations.delete(nonce);
+  if(id.startsWith(PREFIX+'cancel:')){await i.editReply({content:'Redémarrage annulé.',components:[]});return true;}
   try{
    const db=await loadDb(),s=servers(db,i.guildId).find(s=>String(s.id)===c.serverId);
    if(!s||!panel.configured(s))throw Error('Serveur non lié ou redémarrage non configuré.');
