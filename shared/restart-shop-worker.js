@@ -31,7 +31,7 @@ async function notifyBuyers(db,saveDb){
  for(const d of db.deliveries||[]){
   const state=String(d.status||'');
   const user=String(d.userId||'');
-  if(!DM_STATES[state]||!/^\\d{17,20}$/.test(user)||d.discordDmLastStatus===state)continue;
+  if(!DM_STATES[state]||!/^\d{17,20}$/.test(user)||d.discordDmLastStatus===state)continue;
   // Do not announce a delivery for an internal staff test.
   if(d.staffGroundTest||d.staffTestPending)continue;
   try{
@@ -39,7 +39,7 @@ async function notifyBuyers(db,saveDb){
    const dm=await fetch('https://discord.com/api/v10/users/@me/channels',{method:'POST',headers,body:JSON.stringify({recipient_id:user}),signal:AbortSignal.timeout(6000)});
    if(!dm.ok)throw Error('DM channel HTTP '+dm.status);
    const channel=await dm.json();
-   const message='**EXTINCTION++ RSS — Suivi de commande**\\nCommande : \\x60'+String(d.id||'').slice(0,100)+'\\x60\\n'+DM_STATES[state];
+   const message='**EXTINCTION++ RSS — Suivi de commande**\nCommande : \x60'+String(d.id||'').slice(0,100)+'\x60\n'+DM_STATES[state];
    const sent=await fetch('https://discord.com/api/v10/channels/'+channel.id+'/messages',{method:'POST',headers,body:JSON.stringify({content:message,allowed_mentions:{parse:[]}}),signal:AbortSignal.timeout(6000)});
    if(!sent.ok)throw Error('DM send HTTP '+sent.status);
    d.discordDmLastStatus=state;changes++;
