@@ -983,7 +983,7 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
   }
 });
 
-async function startDiscord(){try{const a=await client.rest.setToken(config.DISCORD_TOKEN).get('/oauth2/applications/@me');const enabled=Boolean(Number(a.flags||0)&((1<<18)|(1<<19)));if(enabled)client.options.intents.add(GatewayIntentBits.MessageContent);console.log('RSS NEURIA message_content='+enabled+(enabled?'':' (bouton ou mention disponibles)'));}catch(e){console.warn('RSS NEURIA intent check unavailable',e.code||e.name);}await client.login(config.DISCORD_TOKEN);}startDiscord().catch(e=>{console.error('Discord login failed',e.code||e.name);process.exit(1);});
+async function startDiscord(){try{const a=await client.rest.setToken(config.DISCORD_TOKEN).get('/oauth2/applications/@me');console.info('RSS DISCORD INTERACTION ROUTING '+JSON.stringify({applicationId:a.id,interactionsEndpointConfigured:Boolean(a.interactions_endpoint_url),botUserId:client.user?.id||null}));const enabled=Boolean(Number(a.flags||0)&((1<<18)|(1<<19)));if(enabled)client.options.intents.add(GatewayIntentBits.MessageContent);console.log('RSS NEURIA message_content='+enabled+(enabled?'':' (bouton ou mention disponibles)'));}catch(e){console.warn('RSS NEURIA intent check unavailable',e.code||e.name);}await client.login(config.DISCORD_TOKEN);}startDiscord().catch(e=>{console.error('Discord login failed',e.code||e.name);process.exit(1);});
 
 async function publishOfficialPortal(bot){
  const channel=await bot.channels.fetch('1585560441697079326');
