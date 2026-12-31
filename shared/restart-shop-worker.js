@@ -54,7 +54,20 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
   try{
    if(!s)throw new Error('Serveur absent.');
    if(require('./treasure-position-test.cjs').hold(db,s,b))continue;
-   if(['sending_stop','writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
+   // A process restart between persisting sending_stop and persisting waiting_stop
+   // must not discard an otherwise safe delivery. No CE files have been written yet.
+   if(b.status==='sending_stop'){
+    const observed=await (deps.status||panel.status)(db,s);
+    if(stopped(observed.status)){
+     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
+     console.info('SHOP RESTART RECOVERED STOP batch='+b.id);
+    }else if(running(observed.status)){
+     if(now-Number(b.changedAt||now)>900000)throw Error('Arrêt Nitrado non confirmé après 15 minutes.');
+     continue;
+    }else continue;
+   }
+   // These phases may already have modified CE files; never replay blindly.
+   if(['writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
    const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
     if(b.staffTreasureTest&&!b.cePlan&&(!companionAttempt.has(b.id)||now<companionAttempt.get(b.id)||now-companionAttempt.get(b.id)>=60000||Date.parse(b.eventRestartNotice?.dueAt)<=now)){
