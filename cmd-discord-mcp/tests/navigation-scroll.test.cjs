@@ -78,7 +78,10 @@ for(const dm of [false,true]){
    assert.equal(doc.listeners.has(name),false);
   }
   assert.match(css,/cmd-android-nav #railGuilds[^"]+display:flex!important/);
-  assert.match(css,/cmd-server-channels\{flex:1 1 0!important;min-height:0!important/);
+  // One scroll owner includes the server heading, search and entire channel list.
+  assert.match(css,/cmd-server-panel\{height:100%;min-height:0;max-height:100%;display:block;overflow-y:auto!important/);
+  assert.match(css,/cmd-server-head,\.cmd-android-nav \.sphere-app\.cmd-native-selected \.cmd-sphere-boost-progress\{position:static!important/);
+  assert.match(css,/cmd-server-channels\{display:block;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important/);
   const down={...pointer(180),pointerType:"touch"};
   rail.fire("pointerdown",down);
   const move={...pointer(130),pointerType:"touch"};
