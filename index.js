@@ -230,6 +230,7 @@ client.once('clientReady', () => {
 
 
   require('./shared/dayz-entertainment').start({client,loadDb});
+  require('./shared/dayz-birthdays.cjs').start(client,appStore);
   require('./shared/rss-tickets').aiRefresh(client,loadDb).catch(e=>console.warn('RSS NEURIA refresh',e.code||e.name));
   require('./shared/rss-tickets').publish(client,loadDb,saveDb).catch(e=>console.warn('RSS tickets',e.code||e.name));
   require('./shared/cmd-pass-panels').schedule(client,loadDb).catch(e=>console.warn('Pass panels: '+e.message));
@@ -261,6 +262,7 @@ client.on('raw',packet=>{if(packet?.t==='INTERACTION_CREATE'){const d=packet.d||
 client.on('interactionCreate', async interaction => {
   try {
     if(interaction.isButton()&&interaction.channelId==='1508416117788639272')console.info('DAYZ BUTTON ROUTE '+JSON.stringify({customId:String(interaction.customId||'').slice(0,100),applicationId:interaction.applicationId,botId:client.user?.id,channelId:interaction.channelId,guildId:interaction.guildId}));
+    if(await require('./shared/dayz-birthdays.cjs').handle(interaction,client,appStore))return;
     if(interaction.isChatInputCommand()&&interaction.commandName==='portefeuille')return await require('./shared/rp-wallet').handle(interaction,{loadDb});
     // Priorité aux boutons du statut DayZ : accusé de réception avant les autres traitements asynchrones.
     if(String(interaction.customId||'').startsWith('cmd-dayz-status:')) {
