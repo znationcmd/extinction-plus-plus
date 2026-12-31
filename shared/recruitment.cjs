@@ -2,7 +2,7 @@
 const {randomUUID}=require('node:crypto');
 const PREFIX='cmd-recruit:v1:';
 const NONE={parse:[],repliedUser:false};
-const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, EMBED=1n<<14n, ADMIN=8n, MANAGE=1n<<5n;
+const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, EMBED=1n<<14n, ADMIN=8n, MANAGE=1n<<5n, MANAGE_ROLES=1n<<28n;
 const QUESTIONS=game=>[
  {label:'Parmi ces activités, lesquelles connaissez-vous le mieux (PvE/PvP/RP/extraction shooters) ?',long:true},
  {label:'Êtes-vous majeur ?'},
@@ -25,8 +25,18 @@ const isStaff=(i,ch)=>Boolean(i.guildId===ch.guildId && i.channelId===ch.id && (
  (ch.permissionsFor(i.member)?.has(VIEW) && ch.permissionsFor(i.member)?.has(SEND) &&
   i.member?.roles?.cache?.some(r=>/^(fondateur|founder|superviseur|supervisor|admin|administrateur|administrator|staff)$/i.test(String(r.name).trim())))
 ));
-function createRecruitment({key,game,publicId,staffId,query}){
- if(!['dayz','ark'].includes(key)||!isId(publicId)||!isId(staffId)||publicId===staffId)throw Error('Configuration recrutement invalide');
+// Staff may recommend or reject a candidate, but only a member allowed to grant
+// the configured role may escalate the candidate's actual Discord permissions.
+function canApproveRole(member,guild,role){
+ if(!member||member.user?.bot||!role||role.guild?.id!==guild.id)return false;
+ if(member.id===guild.ownerId)return true;
+ if(member.permissions?.has(ADMIN))return true;
+ if(!member.permissions?.has(MANAGE_ROLES)||role.permissions?.has(ADMIN))return false;
+ return Boolean(member.roles?.highest?.comparePositionTo(role)>0 &&
+  member.permissions.has(role.permissions));
+}
+function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
+ if(!['dayz','ark'].includes(key)||![publicId,staffId,roleId,announceId].every(isId)||new Set([publicId,staffId,announceId]).size!==3)throw Error('Configuration recrutement invalide');
  const questions=QUESTIONS(game),base=PREFIX+key+':',brand='CMD EXTINCTION '+game;
  let timer=null,initPromise=null,active=false;
  const q=(sql,args=[])=>query(sql,args);
@@ -37,6 +47,15 @@ function createRecruitment({key,game,publicId,staffId,query}){
  username text NOT NULL, answers jsonb NOT NULL DEFAULT '[]', step integer NOT NULL DEFAULT 0,
  status text NOT NULL DEFAULT 'draft', staff_message_id text, lease_until timestamptz,
  reviewer_id text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+ ALTER TABLE cmd_recruitment_applications
+ ADD COLUMN IF NOT EXISTS acceptance_requested_at timestamptz,
+ ADD COLUMN IF NOT EXISTS accept_role_id text,
+ ADD COLUMN IF NOT EXISTS accept_announce_channel_id text,
+ ADD COLUMN IF NOT EXISTS role_granted_at timestamptz,
+ ADD COLUMN IF NOT EXISTS announcement_message_id text,
+ ADD COLUMN IF NOT EXISTS acceptance_dm_status text,
+ ADD COLUMN IF NOT EXISTS acceptance_staff_synced_at timestamptz,
+ ADD COLUMN IF NOT EXISTS acceptance_lease_until timestamptz;
  CREATE UNIQUE INDEX IF NOT EXISTS cmd_recruitment_active_candidate
  ON cmd_recruitment_applications(game,guild_id,user_id)
  WHERE status IN ('draft','queued','submitted','interview');
@@ -54,6 +73,111 @@ function createRecruitment({key,game,publicId,staffId,query}){
   return ch;
  }
  const getApp=id=>one('SELECT * FROM cmd_recruitment_applications WHERE game=$1 AND id=$2',[key,id]);
+ const displayStatus=a=>a.acceptance_requested_at && !a.role_granted_at?'Acceptation en cours — attribution du rôle':statuses[a.status]||a.status;
+ const nonce=(id,purpose)=>require('node:crypto').createHash('sha256').update(key+':'+purpose+':'+id).digest('hex').slice(0,24);
+ async function acceptanceConfig(client,guildId){
+  // Fetch only the exact configured resources, never infer an admin role by name.
+  const staff=await fetchChannel(client,staffId,guildId,true);
+  const announcement=await fetchChannel(client,announceId,staff.guildId,false);
+  const guild=staff.guild;
+  const role=await guild.roles.fetch(roleId,{force:true});
+  if(!role||role.id===guild.id||role.guild?.id!==guild.id||role.managed)throw Error('Le rôle admin configuré est introuvable ou non attribuable');
+  const bot=guild.members.me||await guild.members.fetchMe();
+  if(!bot.permissions?.has(MANAGE_ROLES)||!(bot.roles?.highest?.comparePositionTo(role)>0)||role.editable===false)throw Error('Le rôle du bot doit être au-dessus du rôle admin et disposer de Gérer les rôles');
+  return {staff,announcement,guild,role};
+ }
+ const announcementPayload=a=>({embeds:[{color:key==='ark'?0x8e44ad:0x3892b9,
+ title:'🛡️ NOUVEL ADMINISTRATEUR — '+brand,
+ description:'Félicitations à <@'+a.user_id+'> qui rejoint notre équipe d’administration ! 🎉\n\nBienvenue dans le staff de '+brand+' et bonne prise de fonction !',
+ footer:{text:'Recrutement '+a.id}}],
+ allowedMentions:{parse:[],users:[a.user_id]},nonce:nonce(a.id,'announcement'),enforceNonce:true});
+ async function memberWithRole(guild,userId,role){
+  const member=await guild.members.fetch({user:userId,force:true});
+  if(!member||member.user?.bot||member.guild?.id!==guild.id)throw Error('Le candidat doit être membre du serveur');
+  if(!member.roles.cache.has(role.id)){
+   await member.roles.add(role.id,'Candidature validée par le staff '+brand);
+   const refreshed=await guild.members.fetch({user:userId,force:true});
+   if(!refreshed.roles.cache.has(role.id))throw Error('Attribution du rôle non confirmée');
+   return refreshed;
+  }
+  return member;
+ }
+ async function processAcceptance(id,client){
+  // Persistent outbox/lease makes retry safe across restarts and concurrent workers.
+  let a=await one(`UPDATE cmd_recruitment_applications SET acceptance_lease_until=now()+interval '3 minutes'
+  WHERE game=$1 AND id=$2 AND acceptance_requested_at IS NOT NULL AND accept_role_id=$3 AND accept_announce_channel_id=$4
+  AND (status IN ('submitted','interview') OR (status='accepted' AND (announcement_message_id IS NULL OR acceptance_dm_status IS NULL OR acceptance_staff_synced_at IS NULL)))
+  AND (acceptance_lease_until IS NULL OR acceptance_lease_until<now()) RETURNING *`,[key,id,roleId,announceId]);
+  if(!a)return getApp(id);
+  const problems=[];
+  try{
+   const config=await acceptanceConfig(client,a.guild_id);
+   if(!a.role_granted_at){
+    // If a former reviewer has lost their rights before a retry, fail closed.
+    const reviewer=await config.guild.members.fetch({user:a.reviewer_id,force:true});
+    if(!canApproveRole(reviewer,config.guild,config.role))throw Error('Le validateur ne peut plus attribuer le rôle admin');
+    await memberWithRole(config.guild,a.user_id,config.role);
+    a=await one(`UPDATE cmd_recruitment_applications SET status='accepted',role_granted_at=now(),updated_at=now()
+      WHERE game=$1 AND id=$2 AND acceptance_requested_at IS NOT NULL AND status IN ('submitted','interview') RETURNING *`,[key,id])||await getApp(id);
+    console.info('CMD RECRUITMENT '+key+' ROLE GRANTED candidate='+a.user_id+' role='+roleId);
+   }
+   if(a.status!=='accepted'||!a.role_granted_at)throw Error('Attribution non confirmée');
+   if(!a.announcement_message_id){
+    try{
+     // Never announce an unconfirmed role or restore one staff has since removed.
+     const member=await config.guild.members.fetch({user:a.user_id,force:true});
+     if(!member.roles.cache.has(roleId))throw Error('Le candidat ne possède plus le rôle admin');
+     const history=await config.announcement.messages.fetch({limit:100});
+     const previous=history.find(m=>m.author.id===client.user.id&&m.embeds?.some(e=>e.footer?.text==='Recrutement '+a.id));
+     const posted=previous||await config.announcement.send(announcementPayload(a));
+     a=await one('UPDATE cmd_recruitment_applications SET announcement_message_id=$3,acceptance_staff_synced_at=NULL,updated_at=now() WHERE game=$1 AND id=$2 RETURNING *',[key,id,posted.id]);
+     console.info('CMD RECRUITMENT '+key+' ANNOUNCEMENT OK channel='+announceId+' message='+posted.id);
+    }catch(e){problems.push(e);}
+   }
+   if(!a.acceptance_dm_status){
+    try{
+     const u=await client.users.fetch(a.user_id);
+     await u.send({content:'**'+brand+' — Candidature acceptée**\nFélicitations ! Ton rôle administrateur a été attribué automatiquement. Le staff te contactera pour la suite de ta période de test.',allowedMentions:NONE,nonce:nonce(a.id,'accept-dm'),enforceNonce:true});
+     a=await one("UPDATE cmd_recruitment_applications SET acceptance_dm_status='sent',acceptance_staff_synced_at=NULL WHERE game=$1 AND id=$2 RETURNING *",[key,id]);
+    }catch(e){
+     if(Number(e.code)===50007)a=await one("UPDATE cmd_recruitment_applications SET acceptance_dm_status='blocked',acceptance_staff_synced_at=NULL WHERE game=$1 AND id=$2 RETURNING *",[key,id]);
+     else problems.push(e);
+    }
+   }
+   if(!a.acceptance_staff_synced_at){
+    try{
+     const review=await config.staff.messages.fetch(a.staff_message_id);
+     if(review.author.id!==client.user.id)throw Error('Message de candidature non reconnu');
+     await review.edit(staffPayload(a));
+     a=await one('UPDATE cmd_recruitment_applications SET acceptance_staff_synced_at=now() WHERE game=$1 AND id=$2 RETURNING *',[key,id]);
+    }catch(e){problems.push(e)}
+   }
+   for(const e of problems)console.warn('CMD RECRUITMENT '+key+' acceptance pending',e.code||e.message);
+   return a;
+  }finally{await q('UPDATE cmd_recruitment_applications SET acceptance_lease_until=NULL WHERE game=$1 AND id=$2',[key,id]).catch(()=>{})}
+ }
+ async function approve(i,client,a,staff){
+  if(a.acceptance_requested_at||!['submitted','interview'].includes(a.status))return i.editReply('Cette candidature a déjà été validée ou traitée.');
+  let config;
+  try{
+   config=await acceptanceConfig(client,a.guild_id);
+   const reviewer=await config.guild.members.fetch({user:i.user.id,force:true});
+   if(!canApproveRole(reviewer,config.guild,config.role))return i.editReply('Seul le fondateur, un administrateur ou un membre autorisé à attribuer ce rôle peut accepter cette candidature.');
+   const candidate=await config.guild.members.fetch({user:a.user_id,force:true});
+   if(!candidate||candidate.user?.bot||candidate.guild?.id!==config.guild.id)return i.editReply('Le candidat doit être membre du serveur.');
+   if(candidate.roles.cache.has(roleId))return i.editReply('Le candidat possède déjà le rôle administrateur ; aucune nouvelle annonce n’a été publiée.');
+  }catch(e){console.warn('CMD RECRUITMENT '+key+' ACCEPTANCE CONFIG BLOCKED',e.code||e.message);return i.editReply('Impossible de valider : vérifie que le candidat est toujours membre, que le rôle admin est sous le rôle du bot et que le salon d’annonce est accessible. Aucun rôle n’a été attribué.')}
+  const pending=await one(`UPDATE cmd_recruitment_applications SET acceptance_requested_at=now(),accept_role_id=$4,
+  accept_announce_channel_id=$5,reviewer_id=$3,updated_at=now()
+  WHERE game=$1 AND id=$2 AND status IN ('submitted','interview') AND acceptance_requested_at IS NULL RETURNING *`,[key,a.id,i.user.id,roleId,announceId]);
+  if(!pending)return i.editReply('Cette candidature a déjà été traitée.');
+  try{await i.message.edit(staffPayload(pending))}catch(e){console.warn('CMD RECRUITMENT '+key+' pending review edit',e.code||e.message)}
+  try{const accepted=await processAcceptance(a.id,client);
+   if(!accepted?.role_granted_at)return i.editReply('✅ Validation enregistrée. Attribution du rôle en cours ; le bot réessaiera automatiquement.');
+   return i.editReply('✅ Rôle administrateur attribué et vérifié.'+(accepted.announcement_message_id?' Annonce publiée.':' Annonce en attente de publication.')+(accepted.acceptance_dm_status==='sent'?' Candidat informé en privé.':accepted.acceptance_dm_status==='blocked'?' Le candidat bloque ses messages privés.':' Message privé en attente.'));
+  }catch(e){console.warn('CMD RECRUITMENT '+key+' acceptance queued',e.code||e.message);return i.editReply('✅ Validation enregistrée. Attribution ou annonce en attente : le bot réessaiera automatiquement.')}
+ }
+
  const panelPayload=()=>({embeds:[{color:key==='ark'?0x8e44ad:0x3892b9,title:'🛡️ RECRUTEMENT ADMINISTRATEURS — '+brand,
  description:'Tu souhaites rejoindre notre équipe ? Clique sur **Postuler administrateur** pour répondre à huit questions en privé. Réponds avec sincérité et précision. Ta candidature sera transmise uniquement au staff autorisé, qui pourra te contacter pour un entretien. Une acceptation ouvre une période de test, sans garantir une intégration définitive.',
  footer:{text:brand+' • Recrutement'}}],components:[row(button(base+'start','Postuler administrateur'))],allowedMentions:NONE});
@@ -80,16 +204,16 @@ function createRecruitment({key,game,publicId,staffId,query}){
  }
  function dmPayload(a){
   const step=Number(a.step);
-  if(a.status!=='draft')return {content:'Ta candidature '+brand+' : **'+(statuses[a.status]||a.status)+'**.',embeds:[],components:[],allowedMentions:NONE};
+  if(a.status!=='draft')return {content:'Ta candidature '+brand+' : **'+displayStatus(a)+'**.',embeds:[],components:[],allowedMentions:NONE};
   if(step>=questions.length)return {content:'**Questionnaire terminé !** Tu peux envoyer ta candidature au staff de '+brand+'. Tes réponses restent privées.',embeds:[],components:[row(button(base+'submit:'+a.id,'Envoyer ma candidature',3),button(base+'cancel:'+a.id,'Annuler',4))],allowedMentions:NONE};
   const item=questions[step],suffix=a.id+':'+step;
   const controls=item.yes?[button(base+'yes:'+suffix,'Oui',3),button(base+'no:'+suffix,'Non',4)]:[button(base+'answer:'+suffix,'Répondre')];
   return {content:null,embeds:[{color:key==='ark'?0x8e44ad:0x3892b9,title:'Candidature '+brand,description:'**Question '+(step+1)+'/'+questions.length+'**\n'+item.label,footer:{text:'Tes réponses seront transmises au staff privé uniquement.'}}],components:[row(...controls,button(base+'cancel:'+a.id,'Annuler',2))],allowedMentions:NONE};
  }
  const staffPayload=a=>({embeds:[{color:a.status==='accepted'?0x2ecc71:a.status==='refused'?0xe74c3c:a.status==='interview'?0xf1c40f:0x5865f2,title:'📋 Candidature administrateur — '+brand,
- description:'Candidat : <@'+a.user_id+'> ('+clip(a.username,80)+')\nStatut : **'+(statuses[a.status]||a.status)+'**'+(a.reviewer_id?'\nDécision : <@'+a.reviewer_id+'>':''),
+ description:'Candidat : <@'+a.user_id+'> ('+clip(a.username,80)+')\nStatut : **'+displayStatus(a)+'**'+(a.reviewer_id?'\nDécision : <@'+a.reviewer_id+'>':'')+(a.acceptance_requested_at?'\nRôle : '+(a.role_granted_at?'✅ attribué':'⏳ en attente')+' · Annonce : '+(a.announcement_message_id?'✅ publiée':'⏳ en attente')+(a.acceptance_dm_status?' · MP : '+(a.acceptance_dm_status==='sent'?'✅ envoyé':'⚠️ bloqué'):''):''),
  fields:questions.map((v,i)=>({name:clip((i+1)+'. '+v.label,256),value:safeAnswer(a.answers?.[i])})),footer:{text:'Candidature '+a.id}}],
- components:['queued','submitted','interview'].includes(a.status)?[row(button(base+'accept:'+a.id,'Accepter',3),button(base+'refuse:'+a.id,'Refuser',4),button(base+'interview:'+a.id,'Convoquer à un entretien',1,a.status==='interview'))]:[],allowedMentions:NONE});
+ components:!a.acceptance_requested_at&&['queued','submitted','interview'].includes(a.status)?[row(button(base+'accept:'+a.id,'Accepter',3),button(base+'refuse:'+a.id,'Refuser',4),button(base+'interview:'+a.id,'Convoquer à un entretien',1,a.status==='interview'))]:[],allowedMentions:NONE});
  async function deliver(id,client){
   const a=await one(`UPDATE cmd_recruitment_applications SET lease_until=now()+interval '2 minutes'
   WHERE game=$1 AND id=$2 AND status='queued' AND (lease_until IS NULL OR lease_until<now()) RETURNING *`,[key,id]);
@@ -107,7 +231,9 @@ function createRecruitment({key,game,publicId,staffId,query}){
  async function startApplication(i,client){
   await i.deferReply({ephemeral:true});await init();
   if(i.channelId!==publicId||!i.guildId)return i.editReply('Ce bouton n’est pas disponible dans ce salon.');
-  await fetchChannel(client,staffId,i.guildId,true);
+  const staff=await fetchChannel(client,staffId,i.guildId,true);
+  const membership=await staff.guild.members.fetch({user:i.user.id,force:true});
+  if(membership.roles.cache.has(roleId))return i.editReply('Tu possèdes déjà le rôle administrateur.');
   let a=await one(`SELECT * FROM cmd_recruitment_applications WHERE game=$1 AND guild_id=$2 AND user_id=$3 AND status IN ('draft','queued','submitted','interview') LIMIT 1`,[key,i.guildId,i.user.id]);
   if(!a){
    a=await one(`INSERT INTO cmd_recruitment_applications(id,game,guild_id,user_id,username) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,[randomUUID(),key,i.guildId,i.user.id,clip(i.user.username,80)]);
@@ -124,9 +250,10 @@ function createRecruitment({key,game,publicId,staffId,query}){
   if(!a||i.guildId!==a.guild_id||i.channelId!==staffId||i.message?.id!==a.staff_message_id)return i.editReply('Candidature introuvable.');
   const staff=await fetchChannel(client,staffId,a.guild_id,true);
   if(!isStaff(i,staff))return i.editReply('Réservé aux administrateurs et au staff autorisé.');
-  const next={accept:'accepted',refuse:'refused',interview:'interview'}[action];
+  if(action==='accept')return approve(i,client,a,staff);
+  const next={refuse:'refused',interview:'interview'}[action];
   const updated=await one(`UPDATE cmd_recruitment_applications SET status=$3,reviewer_id=$4,updated_at=now()
-   WHERE game=$1 AND id=$2 AND status IN ('submitted','interview') AND status<>$3 RETURNING *`,[key,id,next,i.user.id]);
+   WHERE game=$1 AND id=$2 AND status IN ('submitted','interview') AND acceptance_requested_at IS NULL AND status<>$3 RETURNING *`,[key,id,next,i.user.id]);
   if(!updated)return i.editReply('Cette candidature a déjà été traitée.');
   let messageUpdated=true;try{await i.message.edit(staffPayload(updated))}catch{messageUpdated=false}
   const notices={accepted:'Ta candidature a été acceptée pour une période de test. Le staff te contactera pour la suite.',refused:'Ta candidature n’a pas été retenue. Merci pour ton intérêt.',interview:'Le staff souhaite te convoquer à un entretien vocal. Contacte l’équipe pour convenir d’un créneau.'};
@@ -183,13 +310,22 @@ function createRecruitment({key,game,publicId,staffId,query}){
   if(active||!client.isReady())return;active=true;
   try{
    await init();
-   if(ensure)await ensurePanel(client).catch(e=>console.warn('CMD RECRUITMENT '+key+' PANEL FAILED',e.code||e.message));
+   if(ensure){
+    await ensurePanel(client).catch(e=>console.warn('CMD RECRUITMENT '+key+' PANEL FAILED',e.code||e.message));
+    try{const config=await acceptanceConfig(client,null);console.info('CMD RECRUITMENT '+key+' ACCEPTANCE CONFIG OK role='+config.role.id+' announcement='+config.announcement.id)}
+    catch(e){console.warn('CMD RECRUITMENT '+key+' ACCEPTANCE CONFIG FAILED',e.code||e.message)}
+   }
    const pending=(await q(`SELECT id FROM cmd_recruitment_applications WHERE game=$1 AND status='queued' AND (lease_until IS NULL OR lease_until<now()) ORDER BY created_at LIMIT 10`,[key])).rows;
    for(const a of pending){try{await deliver(a.id,client)}catch(e){console.warn('CMD RECRUITMENT '+key+' queued retry',e.code||e.message)}}
+   const approvals=(await q(`SELECT id FROM cmd_recruitment_applications WHERE game=$1 AND acceptance_requested_at IS NOT NULL AND accept_role_id=$2 AND accept_announce_channel_id=$3
+   AND (status IN ('submitted','interview') OR (status='accepted' AND (announcement_message_id IS NULL OR acceptance_dm_status IS NULL OR acceptance_staff_synced_at IS NULL)))
+   AND (acceptance_lease_until IS NULL OR acceptance_lease_until<now()) ORDER BY acceptance_requested_at LIMIT 10`,[key,roleId,announceId])).rows;
+   for(const a of approvals){try{await processAcceptance(a.id,client)}catch(e){console.warn('CMD RECRUITMENT '+key+' acceptance retry',e.code||e.message)}}
   }finally{active=false}
  }
  function start(client){clearInterval(timer);let count=0;void tick(client,true).catch(e=>console.warn('CMD RECRUITMENT '+key+' startup',e.code||e.message));timer=setInterval(()=>tick(client,++count%10===0).catch(e=>console.warn('CMD RECRUITMENT '+key+' retry',e.code||e.message)),60_000);timer.unref()}
  function stop(){clearInterval(timer)}
- return {handle,start,stop,ensurePanel,init,deliver,dmPayload,staffPayload,panelPayload,questions};
+ return {handle,start,stop,ensurePanel,init,deliver,dmPayload,staffPayload,panelPayload,announcementPayload,acceptanceConfig,processAcceptance,questions};
 }
-module.exports={createRecruitment,QUESTIONS,isStaff};
+module.exports={createRecruitment,QUESTIONS,isStaff,canApproveRole};
+

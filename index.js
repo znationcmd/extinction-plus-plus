@@ -31,7 +31,7 @@ client.once('clientReady',()=>publishOfficialPortal(client).catch(e=>console.war
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
 const appStore = require('./dashboard/lib/app-store.cjs');
-const recruitment = require('./shared/recruitment.cjs').createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',query:async(sql,args)=>(await appStore.ready()).query(sql,args)});
+const recruitment = require('./shared/recruitment.cjs').createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',roleId:'1413542403163426898',announceId:'1482992521809362975',query:async(sql,args)=>(await appStore.ready()).query(sql,args)});
 process.env.APP_STORE_SEED = 'bot';
 async function loadDb() {
   const base = { guilds:{}, users:{}, events:[], pendingWhitelist:[], shopPurchases:[], battlepass:{levels:[]}, quests:[], deliveries:[], interpol:[], alarms:[], rp:{jobs:[]}, shop:[], nitradoAccounts:{}, connectedServers:[], saasAudit:[] };

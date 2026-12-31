@@ -1,8 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createRecruitment,QUESTIONS,isStaff}=require('../shared/recruitment.cjs');
-const svc=createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',query:async()=>{throw Error('SQL not needed for rendering')}});
+const {createRecruitment,QUESTIONS,isStaff,canApproveRole}=require('../shared/recruitment.cjs');
+const svc=createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',roleId:'1413542403163426898',announceId:'1482992521809362975',query:async()=>{throw Error('SQL not needed for rendering')}});
 const a={id:'11111111-2222-4333-8444-555555555555',step:0,status:'draft',user_id:'111111111111111111',username:'Survivant',answers:[]};
 test('recruitment UI uses eight private questions, validation and game-specific routing',()=>{
  assert.equal(QUESTIONS('DAYZ').length,8);
@@ -21,4 +21,19 @@ test('reviewing requires matching private channel and an authorized administrato
  assert.equal(isStaff(i,ch),false);
  assert.equal(isStaff({...i,memberPermissions:{has:()=>true}},ch),true);
  assert.equal(isStaff({...i,channelId:'1501507710116429854',memberPermissions:{has:()=>true}},ch),false);
+});
+
+test('role approval requires real authority and announcement contains no questionnaire answers',()=>{
+ const guild={id:'111111111111111111',ownerId:'333333333333333333'};
+ const role={id:'1413542403163426898',guild,permissions:{has:()=>true}};
+ const regular={id:'222222222222222222',user:{bot:false},permissions:{has:()=>false}};
+ assert.equal(canApproveRole(regular,guild,role),false);
+ assert.equal(canApproveRole({...regular,id:guild.ownerId},guild,role),true);
+ assert.equal(canApproveRole({...regular,permissions:{has:()=>true}},guild,role),true);
+ const post=svc.announcementPayload(a);
+ assert.equal(post.embeds[0].fields,undefined);
+ assert.ok(post.embeds[0].description.includes(a.user_id));
+ assert.deepEqual(post.allowedMentions.parse,[]);
+ assert.equal(post.enforceNonce,true);
+ assert.equal(post.nonce,svc.announcementPayload(a).nonce);
 });
