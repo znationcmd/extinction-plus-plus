@@ -97,6 +97,12 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
   if(next.signal&&next.signal.token!==old?.signal?.token)console.info('SHOP EXTERNAL RESTART DETECTED '+String(s.map||s.id)+' source='+(next.signal.kind||'nitrado'));
   const writeWatch=()=>{(db.externalRestartWatch||={})[key]=next;};
   if(mergeEvent){if(JSON.stringify(old)!==JSON.stringify(next)){writeWatch();await saveDb(db);}report(key,'pending_event_merge'+(next.signal?' trigger_detected':''),now);continue;}
+  // Stage ordinary orders with a verified altitude before the next restart.
+  const queued=(db.deliveries||[]).filter(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='restart_queued');
+  if(isRunning(info.status)&&s.restartShopEnabled&&queued.length&&Number.isFinite(queued[0].y)&&orders.every(d=>d.status==='restart_queued')){
+   try{const batch=begin(db,s,'automatic_live_staging');if(batch){writeWatch();await saveDb(db);console.info('SHOP LIVE STAGING QUEUED '+s.id+' '+batch.id);return batch;}}
+   catch(e){report(key,'live_staging_blocked='+String(e.message).slice(0,120),now);}
+  }
   // We intentionally wait a full load interval and require zero players.
   // This is a new controlled delivery cycle, not an unsafe external FTP write.
   const wait=Math.max(60,Math.min(3600,Number(s.restartBootSeconds)||300))*1000;
