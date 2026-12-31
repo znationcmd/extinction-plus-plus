@@ -171,6 +171,15 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    if(['writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
    const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
+    if(!b.ceOrder&&!b.vehicleOps&&!b.staffGroundTest){
+     if(!running(status))continue;
+     const marker=externalRestart.epoch(statusInfo.lastStatusChange);
+     if(!Number.isFinite(marker)||marker<=0)continue;
+     b.status='staging_live';b.stagedBootMarker=marker;b.changedAt=now;await saveDb(db);
+     await (deps.write||write)(db,s,b,b.payload,deps);
+     b.status='awaiting_external_restart';b.changedAt=Date.now();await saveDb(db);
+     console.info('SHOP LIVE FILE STAGED batch='+b.id);continue;
+    }
     if(b.staffTreasureTest&&!b.cePlan&&(!companionAttempt.has(b.id)||now<companionAttempt.get(b.id)||now-companionAttempt.get(b.id)>=60000||Date.parse(b.eventRestartNotice?.dueAt)<=now)){
      companionAttempt.set(b.id,now);
      try{const attached=await (deps.attachCompanions||companions.attach)(db,s,b,{checkClasses:deps.checkCompanionClasses});if(attached.length){await saveDb(db);console.info('SHOP ORDERS ATTACHED TO EVENT batch='+b.id+' orders='+attached.join(','));}}catch(e){console.warn('SHOP EVENT COMPANIONS WAITING',e.code||e.name);continue;}
@@ -182,6 +191,13 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
     if(b.externalRestart||b.staffGroundTest){const current=await (deps.status||panel.status)(db,s);if(b.externalRestart?(!running(current.status)||!groundTest.empty(current)):!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);if(b.cePlan?.persistenceMode==='retire_96h')console.info('SHOP PERSISTENCE PLAN READY batch='+b.id+' protection='+b.cePlan.protectionSeconds+' classes='+b.cePlan.protectedClasses.length);
+   }else if(b.status==='staging_live'){
+    throw Error('Live staging interrupted; reconcile dedicated file before retry');
+   }else if(b.status==='awaiting_external_restart'){
+    if(!running(status))continue;
+    const marker=externalRestart.epoch(statusInfo.lastStatusChange);
+    if(!Number.isFinite(marker)||marker<=b.stagedBootMarker||marker<b.changedAt)continue;
+    b.status='loading';b.startedObservedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
     b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
@@ -211,7 +227,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
   try{await notifyBuyers(await loadDb(),saveDb);}catch(e){console.warn('SHOP BUYER DM POLL '+String(e.message).slice(0,100));}
 }
 async function powerUnlocked({db,server,action,actorId,saveDb,fetcher,status=panel.status,queueTrial=groundTest.queueStaffCatalogTrial,begin=model.begin}){
- const s={...server},active=model.active(db,s);if(active){if(action==='restart'&&active.staffTreasureTest&&active.status==='requested'&&!active.cePlan){const attached=await companions.attach(db,s,active);if(attached.length)await saveDb(db);return 'Redémarrage événementiel déjà programmé : commandes compatibles intégrées au même cycle, préavis de sécurité conservé.';}throw new Error('Lot de livraison actif : attendre la fin ou traiter sa reprise avant toute action du panel.');}
+ const s={...server},active=model.active(db,s);if(active){if(action==='restart'&&active.status==='awaiting_external_restart'){await panel.power(db,s,action,fetcher);return 'Redémarrage demandé avec fichier de livraison préparé.';}if(action==='restart'&&active.staffTreasureTest&&active.status==='requested'&&!active.cePlan){const attached=await companions.attach(db,s,active);if(attached.length)await saveDb(db);return 'Redémarrage événementiel déjà programmé : commandes compatibles intégrées au même cycle, préavis de sécurité conservé.';}throw new Error('Lot de livraison actif : attendre la fin ou traiter sa reprise avant toute action du panel.');}
  const pending=(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&externalRestart.pending(d));
  const prepare=action==='restart'||action==='start'&&pending&&stopped((await status(db,s,fetcher)).status);
  if(prepare&&(s.restartShopEnabled||(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='vehicle_cancel_queued'&&d.deliveryMode===vehicle.MODE))){const batch=begin(db,s,actorId);if(batch){await saveDb(db);return batch.vehicleOps?'Redémarrage avec opérations véhicules placé en file. Les événements permanents restent en place ; aucun deuxième redémarrage de nettoyage.':'Redémarrage avec livraison placé en file. Le bot arrêtera, préparera puis démarrera le serveur ; confirmation en jeu par le staff requise.';}}
