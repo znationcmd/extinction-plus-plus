@@ -65,17 +65,23 @@ async function deliver({client,loadDb,saveDb}){
 }
 function start({client,loadDb,saveDb}){let busy=false;
  async function tick(){if(busy)return;busy=true;let lock;
- try{if(process.env.DATABASE_URL){lock=await(await appStore.ready()).connect();if(!(await lock.query('SELECT pg_try_advisory_lock(221100,1704) AS locked')).rows[0].locked)return;}
+ try{if(process.env.DATABASE_URL){lock=await(await appStore.ready()).connect();if(!(await lock.query('SELECT pg_try_advisory_lock(221100,1718) AS locked')).rows[0].locked)return;}
  await require('./rss-dayz').poll({client,loadDb,saveDb});
- await require('./cmd-sakhal-lock-test.cjs').tick({loadDb,saveDb});
  const db=await loadDb();for(const gid of Object.keys(db.guilds||{}))for(const server of rcon.getAllServers(db,gid)){if(server.enabled===false||(!server.liveEnabled&&!server.monitorEnabled))continue;const options={server:{...server,guildId:gid},loadDb,saveDb};if(server.liveEnabled)try{await poll(options);}catch(e){await failure(options).catch(()=>{});}
  if(server.monitorEnabled)await require('./server-monitor').poll(options).catch(()=>{});}
- await require('./restart-shop-worker').tick({loadDb,saveDb});
- await require('./operations-worker').tick({loadDb,saveDb});
  await deliveryNotices({client,loadDb,saveDb});
  await deliver({client,loadDb,saveDb});
- }catch(e){console.error('Événements automatiques : service indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1704)').catch(()=>{});lock.release();}busy=false;}}
+ }catch(e){console.error('Événements automatiques : service indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1718)').catch(()=>{});lock.release();}busy=false;}}
  tick();const timer=setInterval(tick,30000);timer.unref();
+ // Power/delivery cycle must not wait for ADM, FTP audits, Discord feeds or image generation.
+ const cycle=require('./restart-cycle-lock.cjs'),events=require('./restart-events.cjs');
+ let cycleBusy=false;
+ async function cycleTick(){if(cycleBusy)return;cycleBusy=true;try{await cycle.run(async()=>{
+  await require('./restart-shop-worker').tick({loadDb,saveDb,announceEvent:args=>events.announceDiscord(client,args)});
+  try{await require('./cmd-sakhal-lock-test.cjs').tick({loadDb,saveDb});}catch(e){console.warn('SHOP OPERATOR TEST ERROR',e.name);}
+  try{await require('./operations-worker').tick({loadDb,saveDb,cycleLocked:true});}catch(e){console.warn('SHOP SCHEDULE ERROR',e.name);}
+ },{tryOnly:true});}catch(e){console.warn('SHOP RESTART WORKER ERROR',e.name,String(e.message||'').slice(0,120));}finally{cycleBusy=false;}}
+ console.log('SHOP RESTART WORKER READY interval=15000');cycleTick();const cycleTimer=setInterval(cycleTick,15000);cycleTimer.unref();
  // Lightweight RSS player feed, independent of shop/maintenance cycles.
  let playerBusy=false;
  async function playerTick(){
@@ -129,3 +135,4 @@ function start({client,loadDb,saveDb}){let busy=false;
  return timer;
 }
 module.exports={start,poll,failure,deliver,configKey,locate,state};
+

@@ -8,6 +8,9 @@ const ce=require('./ce-shop-ftp');
 const groundTest=require('./cmd-shop-ground-test.cjs');
 const vehicle=require('../dashboard/lib/vehicle-ce.cjs');
 const externalRestart=require('./nitrado-restart-delivery.cjs');
+const scope=require('../dashboard/lib/dayz-scope.cjs');
+const cryptoEvent=require('./restart-events.cjs');
+function findServer(db,g,id){return scope.servers(db,g).find(s=>s.id===id)||servers.findServer(db,g,id);}
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
@@ -44,8 +47,8 @@ function checkVehicleBatch(db,s,b){
  }
 }
 async function tick({loadDb,saveDb,now=Date.now(),...deps}){
- let db=await loadDb();try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer:servers.findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=servers.findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
- for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=servers.findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
+ let db=await loadDb();try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
+ for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
   try{
    if(!s)throw new Error('Serveur absent.');
    if(['sending_stop','writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
@@ -53,8 +56,9 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    if(b.status==='requested'){
     if(b.externalRestart&&(!running(status)||!groundTest.empty(statusInfo))){if(now-Date.parse(b.createdAt)>30*60*1000)throw Error('Serveur non disponible et vide après redémarrage externe.');continue;}
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
+    if(cryptoEvent.eventName(b)){if(!groundTest.empty(statusInfo)||!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent})))continue;}
     if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await (deps.planCE||ce.plan)(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
-    if(b.externalRestart){const current=await (deps.status||panel.status)(db,s);if(!running(current.status)||!groundTest.empty(current))continue;}
+    if(b.externalRestart||b.staffGroundTest){const current=await (deps.status||panel.status)(db,s);if(b.externalRestart?(!running(current.status)||!groundTest.empty(current)):!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
@@ -77,23 +81,26 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      await (deps.verifyVehicles||ce.verifyApplied)(db,s,b.cePlan);
      b.status='complete';b.completedAt=new Date(now).toISOString();vehicleOutcome(db,b,'complete',now);await saveDb(db);continue;
     }
-    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
+    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;if(cryptoEvent.eventName(b)&&!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent,cleanup:true})))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }
   }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error=b.vehicleOps?'Préparation véhicule refusée avant toute action du serveur. Vérifie la classe, l’événement CE et (pour un test) le serveur vide.':'Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';if(b.vehicleOps)vehicleOutcome(db,b,'rejected',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:(b.shopLockTrial||b.staffCatalogTrial)?'staff_test_pending':b.staffGroundTest?'cancelled':'restart_queued'});await saveDb(db);continue;}b.status='uncertain';b.error=b.vehicleOps?'Cycle véhicule interrompu : vérifier events.xml et cfgeventspawns.xml, ne pas recréer le véhicule.':'Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';if(b.vehicleOps)vehicleOutcome(db,b,'uncertain',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
  }
 }
-async function power({db,server,action,actorId,saveDb,fetcher}){
+async function powerUnlocked({db,server,action,actorId,saveDb,fetcher,status=panel.status,queueTrial=groundTest.queueStaffCatalogTrial,begin=model.begin}){
  const s={...server};if(model.active(db,s))throw new Error('Lot de livraison actif : attendre la fin ou traiter sa reprise avant toute action du panel.');
- if(action==='restart'&&(s.restartShopEnabled||(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='vehicle_cancel_queued'&&d.deliveryMode===vehicle.MODE))){const batch=model.begin(db,s,actorId);if(batch){await saveDb(db);return batch.vehicleOps?'Redémarrage avec opérations véhicules placé en file. Les événements permanents restent en place ; aucun deuxième redémarrage de nettoyage.':'Redémarrage avec livraison placé en file. Le bot arrêtera, préparera puis démarrera le serveur ; confirmation en jeu par le staff requise.';}}
- if(action==='restart'){
-  try{const trial=await groundTest.queueStaffCatalogTrial(db,s);if(trial){await saveDb(db);return 'Redémarrage avec commande test staff placé en file (serveur vide et classes vérifiées). Confirme ensuite les objets en jeu.';}}
+ const pending=(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&externalRestart.pending(d));
+ const prepare=action==='restart'||action==='start'&&pending&&stopped((await status(db,s,fetcher)).status);
+ if(prepare&&(s.restartShopEnabled||(db.deliveries||[]).some(d=>d.guildId===s.guildId&&d.serverId===s.id&&d.status==='vehicle_cancel_queued'&&d.deliveryMode===vehicle.MODE))){const batch=begin(db,s,actorId);if(batch){await saveDb(db);return batch.vehicleOps?'Redémarrage avec opérations véhicules placé en file. Les événements permanents restent en place ; aucun deuxième redémarrage de nettoyage.':'Redémarrage avec livraison placé en file. Le bot arrêtera, préparera puis démarrera le serveur ; confirmation en jeu par le staff requise.';}}
+ if(prepare){
+  try{const trial=await queueTrial(db,s);if(trial){await saveDb(db);return 'Redémarrage avec commande test staff placé en file (serveur vide et classes vérifiées). Confirme ensuite les objets en jeu.';}}
   catch(e){console.warn('SHOP STAFF TRIAL BLOCKED '+String(e.message).slice(0,160));}
  }
  await panel.power(db,s,action,fetcher);return 'Demande acceptée par le panel. Vérifie ensuite le statut du serveur.';
 }
-async function recover({db,server,batchId,note,actorId,saveDb,...deps}){
+async function power(options){return require('./restart-cycle-lock.cjs').run(async()=>{if(options.loadDb){const db=await options.loadDb(),s=findServer(db,options.server.guildId,options.server.id);if(!s||s.enabled===false)throw Error('Serveur absent ou désactivé.');return powerUnlocked({...options,db,server:{...s,guildId:options.server.guildId}});}return powerUnlocked(options);},{alreadyLocked:options.cycleLocked});}
+async function recoverUnlocked({db,server,batchId,note,actorId,saveDb,...deps}){
  const b=db.restartBatches?.find(b=>b.id===batchId&&b.guildId===server.guildId&&b.serverId===server.id);
  if(!b||b.status!=='uncertain')throw new Error('Lot incertain introuvable.');
  if(typeof note!=='string'||note.trim().length<10||note.length>1000)throw new Error('Compte rendu de vérification en jeu et du panel requis.');
@@ -110,4 +117,6 @@ async function recover({db,server,batchId,note,actorId,saveDb,...deps}){
  for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified'});
  await saveDb(db);return 'Fichier de livraison vidé et reprise débloquée. Confirme ou annule séparément chaque commande après vérification en jeu.';
 }
+async function recover(options){return require('./restart-cycle-lock.cjs').run(async()=>{const db=options.loadDb?await options.loadDb():options.db;return recoverUnlocked({...options,db});});}
 module.exports={tick,write,power,recover,FILE,EMPTY};
+

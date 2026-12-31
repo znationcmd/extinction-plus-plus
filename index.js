@@ -208,7 +208,7 @@ client.once('clientReady', () => {
    await saveDb(db);console.log('CMD LOCK TEST QUEUED '+b.id+' Sakhal X5353 Z10156');
    }finally{lockTestBusy=false;}
   };
-  const runLockTest=()=>tryLockTest().catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
+  const runLockTest=()=>require('./shared/restart-cycle-lock.cjs').run(tryLockTest,{tryOnly:true}).catch(e=>console.warn('CMD LOCK TEST BLOCKED '+e.message));
   setTimeout(runLockTest,30000).unref();
   setInterval(runLockTest,120000).unref();
   const tryTreasureTest=async()=>{
@@ -224,7 +224,7 @@ client.once('clientReady', () => {
    db.cmdRequestedTests||={};db.cmdRequestedTests[marker]=b.id;await saveDb(db);
    console.log('CMD TREASURE TEST QUEUED '+b.id);
   };
-  setInterval(()=>tryTreasureTest().catch(e=>console.warn('CMD TREASURE TEST BLOCKED '+e.message)),60000).unref();
+  setInterval(()=>require('./shared/restart-cycle-lock.cjs').run(tryTreasureTest,{tryOnly:true}).catch(e=>console.warn('CMD TREASURE TEST BLOCKED '+e.message)),60000).unref();
 
 
   require('./shared/dayz-entertainment').start({client,loadDb});
@@ -515,8 +515,11 @@ Personnalise son image dans le dashboard → Serveurs.`);
 
       if (sub === 'restart') {
         const id = interaction.options.getString('service_id');
+        const linked=scope.servers(db,interaction.guildId).filter(s=>String(s.nitradoId||s.nitradoServiceId||'')===String(id)&&require('./dashboard/lib/hosting.cjs').isNitrado(s));
+        if(linked.length>1)throw Error('Plusieurs serveurs liés à ce service Nitrado : vérifie la configuration avant de redémarrer.');
+        if(linked.length===1){const result=await require('./shared/restart-shop-worker').power({db,server:linked[0],action:'restart',actorId:interaction.user.id,loadDb,saveDb});return interaction.editReply('✅ '+result);}
         await api.restart(id);
-        return interaction.editReply(`✅ Redémarrage demandé pour le service Nitrado **${id}**.`);
+        return interaction.editReply(`✅ Redémarrage demandé pour le service Nitrado **${id}** (aucun serveur lié au Shop).`);
       }
 
       if (sub === 'raw') {
@@ -877,8 +880,8 @@ RCON: **${rconHost && rconPort && rconPassword ? 'configuré' : 'non configuré'
           await saveDb(current);
           return interaction.reply({ephemeral:true,content:error?`⚠️ Commande ${idOrder} : livraison à vérifier par le staff avant toute nouvelle tentative. Paiement conservé pour éviter une double livraison.`:`✅ Banque débitée. Commande ARK acquittée pour **${item.name}**. Vérifie l’inventaire en jeu.`});
         }
-        if(item.deliveryMode==='dayz_vehicle_ce')return interaction.reply({ephemeral:true,content:'🚗 Commande véhicule '+idOrder+' enregistrée'+(staffMode?' · STAFF 0 €':'')+' — X '+purchase.x+' / Z '+purchase.z+'. Installation au prochain redémarrage lancé par le bot. Le point initial reste celui du respawn. Suivi : /vehicule commandes · Annulation : /annuler commande-vehicule.'});
-        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude ${purchase.y==null?'automatique au sol':'Y '+purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain redémarrage lancé par le bot. Le staff confirmera son apparition en jeu. Un redémarrage direct du panel ne prépare pas cette commande.`});
+        if(item.deliveryMode==='dayz_vehicle_ce')return interaction.reply({ephemeral:true,content:'🚗 Commande véhicule '+idOrder+' enregistrée'+(staffMode?' · STAFF 0 €':'')+' — X '+purchase.x+' / Z '+purchase.z+'. Installation au prochain redémarrage compatible (bot ou Nitrado si activé). Le point initial reste celui du respawn. Suivi : /vehicule commandes · Annulation : /annuler commande-vehicule.'});
+        if(item.deliveryMode==='dayz_restart')return interaction.reply({ephemeral:true,content:`Commande ${idOrder} (×${item.orderQuantity}, ${catalog.formatPrice(item.price)}) réservée pour X ${purchase.x}, altitude ${purchase.y==null?'automatique au sol':'Y '+purchase.y}, Z ${purchase.z}. Elle sera préparée au prochain démarrage ou redémarrage compatible (bot, planification ou Nitrado si la détection est activée). Le staff confirmera son apparition en jeu.`});
         if(['bridge','bridge_restart'].includes(item.deliveryMode))return interaction.reply({ephemeral:true,content:`Achat ${idOrder} enregistré. Livraison en attente de l’adaptateur du jeu ; consulte son état dans Livraisons.`});
         await sendLog(interaction,`🛒 Commande ${idOrder} — <@${interaction.user.id}> — ${item.name} — livraison manuelle sur ${item.server}`);
         return interaction.reply({ephemeral:true,content:`✅ ${staffMode?'Commande staff gratuite enregistrée':'Achat enregistré et banque débitée'} : **${item.name}**. Livraison par le staff en attente. Référence : ${idOrder}`});
@@ -960,3 +963,4 @@ filename=a?.name||'portal.png';}if(!entry){await archivePool.query('INSERT INTO 
  const posted=existing?await existing.edit(payload):await channel.send(payload);
  console.log('OFFICIAL PORTAL PUBLISHED '+posted.id+' channel='+channel.id);
 }
+

@@ -10,6 +10,10 @@ const isRunning=s=>['started','running','online'].includes(s);
 const transition=s=>['restarting','restart','starting','stopping','stopped','offline'].includes(s);
 const MAX_WAIT=30*60*1000, COOLDOWN=60*1000;
 const STARTED_AT=Date.now()-Math.floor(process.uptime()*1000);
+const reports=new Map();
+function report(key,state,now){const old=reports.get(key);if(!old||old.state!==state||now-old.at>=300000){reports.set(key,{state,at:now});console.info('SHOP RESTART WATCH '+key+' '+state);}}
+const batchTime=b=>Date.parse(b.completedAt||b.reviewedAt||b.createdAt)||0;
+function lastEvent(db,s){return (db.restartBatches||[]).filter(b=>b.guildId===s.guildId&&b.serverId===s.id&&b.status==='complete'&&(b.staffTreasureTest===true||b.eventName)).sort((a,b)=>batchTime(b)-batchTime(a))[0];}
 function epoch(raw){
  if(raw===null||raw===undefined||raw==='')return null;
  let n;if(typeof raw==='number'||typeof raw==='string'&&/^\d{10,13}$/.test(raw)){n=Number(raw);if(n<1e12)n*=1000;}
@@ -19,7 +23,7 @@ function epoch(raw){
 function enabled(s,owner=process.env.GUILD_ID){
  if(!s||s.enabled===false||s.shopEnabled===false||!['dayz_ps','dayz_xbox','dayz_pc'].includes(s.game)||!hosting.isNitrado(s)||s.apiType&&s.apiType!=='nitrado'||!/^\d+$/.test(String(s.nitradoId||s.nitradoServiceId||'')))return false;
  if(s.externalRestartDeliveryEnabled===false)return false;
- return s.externalRestartDeliveryEnabled===true||Boolean(owner&&String(s.guildId)===String(owner)&&require('../dashboard/lib/dayz-positions.cjs').target(s));
+ return s.externalRestartDeliveryEnabled===true||s.restartShopEnabled===true||Boolean(owner&&String(s.guildId)===String(owner)&&require('../dashboard/lib/dayz-positions.cjs').target(s));
 }
 function pending(d){
  return d.deliveryMode==='dayz_restart'&&(d.status==='restart_queued'||d.status==='staff_test_pending'&&d.staffTestPending===true&&d.staffCatalogTrial===true&&d.staffShop===true&&d.price===0)
@@ -28,20 +32,22 @@ function pending(d){
 function lastInternal(db,s){
  return (db.restartBatches||[]).filter(b=>b.guildId===s.guildId&&b.serverId===s.id&&['complete','reviewed','rejected'].includes(b.status)).reduce((n,b)=>Math.max(n,Date.parse(b.completedAt||b.reviewedAt||b.createdAt)||0),0);
 }
-function observe(previous,info,{now,oldestOrderAt,internalAt=0,startedAt=STARTED_AT,identity}){
- if(!info||info.source&&info.source!=='nitrado'||!isRunning(info.status)&&!transition(info.status))return previous;
+function observe(previous,info,{now,oldestOrderAt,internalAt=0,startedAt=STARTED_AT,identity,acceptRecentBoot=false}){
+ if(!info||info.source&&info.source!=='nitrado')return previous;
+ info={...info,status:String(info.status||'').trim().toLowerCase()};
+ if(!isRunning(info.status)&&!transition(info.status))return previous;
  let old=previous?.identity===identity?previous:null;
  const floor=Math.max(oldestOrderAt||0,internalAt||0);
  const marker=epoch(info.lastStatusChange),fresh=marker!==null&&marker<=now+10000&&now-marker<MAX_WAIT&&marker>floor;
  let next={...(old||{}),identity};
  // A consumed trigger cannot be repeated by our own stop/start or a stale API timestamp.
  if(internalAt>(next.internalAt||0)){next={identity,internalAt,marker:next.marker,consumed:next.consumed};old=old?{...old,transitionAt:null}:null;}
- if(next.signal&&(next.signal.bootAt<=floor||now-next.signal.observedAt>MAX_WAIT)){delete next.signal;delete next.lastAttempt;}
+ if(next.signal&&((next.signal.kind==='event'?next.signal.bootAt<floor:next.signal.bootAt<=floor)||now-next.signal.observedAt>MAX_WAIT)){delete next.signal;delete next.lastAttempt;}
  if(transition(info.status)){
    if(!next.transitionAt&&now>=floor)next.transitionAt=now;
    next.observedStatus=info.status;return next;
  }
- const newerMarker=fresh&&marker>(old?.marker||0)&&marker>(old?floor:Math.max(floor,startedAt));
+ const newerMarker=fresh&&marker>(old?.marker||0)&&marker>(old||acceptRecentBoot?floor:Math.max(floor,startedAt));
  const seenTransition=old?.transitionAt&&old.transitionAt>=floor&&now-old.transitionAt<MAX_WAIT;
  if(newerMarker||seenTransition){
    const bootAt=newerMarker?marker:now,token=newerMarker?'nitrado:'+marker:'transition:'+old.transitionAt;
@@ -56,15 +62,23 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
  // Only poll servers with real pending deliveries. Limit work per worker tick.
  for(const [key,orders] of [...groups].slice(0,20)){
   const first=orders[0],found=findServer(db,first.guildId,first.serverId),s=found&&{...found,guildId:first.guildId};
-  if(!s||s.id!==first.serverId||!enabled(s,owner)||!scope.allowedServer(db,s.guildId,s)||model.active(db,s))continue;
+  if(!s||s.id!==first.serverId){report(key,'server_missing',now);continue;}
+  if(!enabled(s,owner)||!scope.allowedServer(db,s.guildId,s)){report(key,'disabled_or_outside_scope',now);continue;}
+  const active=model.active(db,s);if(active){report(key,'blocked_by_batch='+active.status,now);continue;}
   const oldestOrderAt=Math.min(...orders.map(d=>Date.parse(d.createdAt)).filter(Number.isFinite));
   if(!Number.isFinite(oldestOrderAt))continue;
-  let info;try{info=await status(db,s);}catch(e){continue;}
+  let info;try{info=await status(db,s);info={...info,status:String(info.status||'').trim().toLowerCase()};}catch(e){report(key,'panel_unavailable',now);continue;}
+  if(info.source&&info.source!=='nitrado'){report(key,'unexpected_panel_source',now);continue;}
   const identity=String(s.nitradoId||s.nitradoServiceId)+'|'+s.game+'|'+scope.mapKey(s.map);
-  const old=db.externalRestartWatch?.[key],next=observe(old,info,{now,oldestOrderAt,internalAt:lastInternal(db,s),startedAt,identity});
-  if(!next)continue;
+  const old=db.externalRestartWatch?.[key],internalAt=lastInternal(db,s);
+  const next=observe(old,info,{now,oldestOrderAt,internalAt,startedAt,identity,acceptRecentBoot:true});
+  if(!next||(!isRunning(info.status)&&!transition(info.status))){report(key,'unknown_panel_status',now);continue;}
+  // An event's own CE cleanup completes before normal orders may use the same restart as a trigger.
+  const event=lastEvent(db,s),eventAt=event?batchTime(event):0,eventToken=event?'event:'+event.id:null;
+  if(eventToken&&eventAt===internalAt&&eventAt>oldestOrderAt&&eventAt<=now&&now-eventAt<MAX_WAIT&&next.consumed!==eventToken&&(!next.signal||next.signal.bootAt<eventAt)){next.signal={kind:'event',token:eventToken,bootAt:eventAt,observedAt:eventAt,eventName:event.eventName||'Chasse au coffre marin'};delete next.lastAttempt;}
+  report(key,'status='+info.status+' pending='+orders.length+' players='+(Number.isInteger(Number(info.players))&&info.players!=null&&info.players!==''?Number(info.players):'unknown')+' marker='+(epoch(info.lastStatusChange)===null?'unknown':new Date(epoch(info.lastStatusChange)).toISOString())+' trigger='+(next.signal?.kind|| (next.signal?'nitrado':'waiting')),now);
   if(!old||old.identity!==identity)console.info('SHOP EXTERNAL WATCH READY '+String(s.map||s.id)+' status='+String(info.status)+' marker='+(epoch(info.lastStatusChange)!==null?'available':'transition-only'));
-  if(next.signal&&next.signal.token!==old?.signal?.token)console.info('SHOP EXTERNAL RESTART DETECTED '+String(s.map||s.id));
+  if(next.signal&&next.signal.token!==old?.signal?.token)console.info('SHOP EXTERNAL RESTART DETECTED '+String(s.map||s.id)+' source='+(next.signal.kind||'nitrado'));
   const writeWatch=()=>{(db.externalRestartWatch||={})[key]=next;};
   // We intentionally wait a full load interval and require zero players.
   // This is a new controlled delivery cycle, not an unsafe external FTP write.
@@ -79,10 +93,11 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
    if(hasNormal&&(s.restartShopEnabled||orders.some(d=>d.status==='vehicle_cancel_queued')))batch=begin(db,s,'nitrado_external_restart');
    if(!batch&&orders.some(d=>d.staffCatalogTrial&&d.status==='staff_test_pending'))batch=await queueTrial(db,s,{panelStatus:async()=>info});
   }catch(e){console.warn('SHOP EXTERNAL RESTART PREPARATION BLOCKED '+String(e.message).slice(0,160));}
-  if(batch){batch.externalRestart={token:next.signal.token,observedAt:new Date(next.signal.observedAt).toISOString()};next.consumed=next.signal.token;delete next.signal;delete next.lastAttempt;console.info('SHOP EXTERNAL RESTART TRIGGER '+String(s.id)+' '+batch.id);}
+  if(batch){batch.externalRestart={token:next.signal.token,observedAt:new Date(next.signal.observedAt).toISOString(),source:next.signal.kind||'nitrado',...(next.signal.eventName?{eventName:next.signal.eventName}:{})};next.consumed=next.signal.token;delete next.signal;delete next.lastAttempt;console.info('SHOP EXTERNAL RESTART TRIGGER '+String(s.id)+' '+batch.id);}
   writeWatch();await saveDb(db);
   if(batch)return batch;
  }
  return null;
 }
 module.exports={enabled,pending,epoch,observe,poll,MAX_WAIT};
+

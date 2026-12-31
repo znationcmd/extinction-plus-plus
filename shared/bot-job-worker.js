@@ -19,9 +19,9 @@ function start({client,loadDb,saveDb}){
         if(job.kind==='rcon'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await rcon.send(server,job.payload.command);}
         else if(job.kind==='whitelist'){result=await require('./whitelist-review').review({guild,db,requestId:job.payload.requestId,decision:job.payload.decision,actorId:job.actor_id,saveDb});}
         else if(job.kind==='cftools'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('../dashboard/lib/external-admin.cjs').cfExecute({...server,guildId:job.guild_id},job.payload);}
-        else if(job.kind==='restart_recover'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await require('./restart-shop-worker').recover({db,server:{...server,guildId:job.guild_id},...job.payload,actorId:job.actor_id,saveDb});}
-        else if(job.kind==='dayz_panel_restart'){const statusPanel=require('./dayz-status-panel');const server=statusPanel.servers(db,job.guild_id).find(s=>String(s.id)===String(job.payload.serverId));if(!server||!require('../dashboard/lib/panel-api.cjs').configured(server))throw new Error('Serveur DayZ non lié ou désactivé.');result=await require('./restart-shop-worker').power({db,server,action:'restart',actorId:job.actor_id,saveDb});console.log('DAYZ STATUS : demande de redémarrage traitée pour '+String(server.map||server.name));}
-        else if(job.kind==='power'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('./restart-shop-worker').power({db,server:{...server,guildId:job.guild_id},action:job.payload.action,actorId:job.actor_id,saveDb});}
+        else if(job.kind==='restart_recover'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server)throw new Error('Serveur introuvable.');result=await require('./restart-shop-worker').recover({db,server:{...server,guildId:job.guild_id},...job.payload,actorId:job.actor_id,saveDb,loadDb});}
+        else if(job.kind==='dayz_panel_restart'){const statusPanel=require('./dayz-status-panel');const server=statusPanel.servers(db,job.guild_id).find(s=>String(s.id)===String(job.payload.serverId));if(!server||!require('../dashboard/lib/panel-api.cjs').configured(server))throw new Error('Serveur DayZ non lié ou désactivé.');result=await require('./restart-shop-worker').power({db,server,action:'restart',actorId:job.actor_id,saveDb,loadDb});console.log('DAYZ STATUS : demande de redémarrage traitée pour '+String(server.map||server.name));}
+        else if(job.kind==='power'){const server=rcon.findServer(db,job.guild_id,job.payload.serverId);if(!server||server.enabled===false)throw new Error('Serveur introuvable ou désactivé.');result=await require('./restart-shop-worker').power({db,server:{...server,guildId:job.guild_id},action:job.payload.action,actorId:job.actor_id,saveDb,loadDb});}
         else if(job.kind==='ticket'){
           const row=db.tickets?.find(t=>t.id===job.payload.ticketId&&t.guildId===job.guild_id);
           if(!row?.channelId)throw new Error('Ticket Discord introuvable.');
@@ -42,3 +42,4 @@ function start({client,loadDb,saveDb}){
   tick();const timer=setInterval(tick,5000);timer.unref();
 }
 module.exports={start};
+
