@@ -122,6 +122,34 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      console.info('SHOP SAFE RECOVERY REQUEUED batch='+recoveryId+' previous_phase=sending_stop');
    }
  }
+ // Resume the specific failed start only after verifying every staged CE file.
+ if(recover?.status==='uncertain' && recover.staffTreasureTest===true && recover.cePlan && String(recover.error||'').includes('(404)')){
+  const found=findServer(db,recover.guildId,recover.serverId);
+  if(found){
+   const s={...found,guildId:recover.guildId};
+   try{
+    const observed=await (deps.status||panel.status)(db,s);
+    if(stopped(observed.status)||running(observed.status)){
+     const p=ce.unpackPlan(recover.cePlan);
+     const ftp=await files.connect(db,s);
+     try{for(let i=0;i<p.paths.length;i++){
+      const data=await files.download(ftp,s.restartMissionPath+'/'+p.paths[i],0,8*1024*1024);
+      if(crypto.createHash('sha256').update(data.toString('utf8')).digest('hex')!==p.updatedHashes[i])throw Error('CE file mismatch; recovery requires reconciliation');
+     }}finally{ftp.close();}
+     if(stopped(observed.status)){
+      await (deps.power||panel.power)(db,s,'start');
+      recover.status='waiting_start';
+     }else{
+      recover.status='loading';recover.startedObservedAt=now;
+     }
+     recover.changedAt=now;
+     for(const id of recover.orderIds||[])model.updateOrder(db,id,recover.guildId,{status:'restart_reserved'});
+     await saveDb(db);
+     console.info('SHOP VERIFIED START RECOVERY '+recover.id+' phase='+recover.status);
+    }
+   }catch(e){console.warn('SHOP VERIFIED START RECOVERY BLOCKED '+String(e.message).slice(0,160));}
+  }
+ }
  try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
  for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
   try{
