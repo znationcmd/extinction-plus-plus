@@ -762,3 +762,5 @@ body.csm-reordering{overflow:hidden!important}
  #csm-reorder-screen .csm-sort-grip{width:52px!important;min-width:52px!important;flex-basis:52px!important}
  #csm-reorder-screen .csm-sort-row .csm-sort-title strong{font-size:16px!important}
 }
+
+#csm-reorder-screen .csm-sort-child-count{display:block;color:#b9adc8;font-size:12px;margin-top:3px;line-height:1.3}

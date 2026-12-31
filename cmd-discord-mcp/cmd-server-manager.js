@@ -93,15 +93,22 @@ function chanItem(c){
  const ico=c.type==='category'?'📁':c.type==='voice'?'🔊':c.type==='forum'?'🗂️':c.type==='media'?'🖼️':'#';
  return '<div class="csm-line"><span>'+ico+'</span><div><strong>'+escapeHtml(c.name)+'</strong><small>'+escapeHtml(c.topic||c.type||'')+'</small></div>'+(canEditChannels()?'<button type="button" data-csm-edit-channel="'+escapeHtml(c.id)+'" class="csm-btn">Modifier</button>':'')+'</div>';
 }
+function categoryIndex(cats){
+ const aliases=new Map();
+ for(const cat of cats){const key=String(cat.source_channel_id||cat.id);aliases.set(String(cat.id),key);aliases.set(key,key)}
+ return aliases;
+}
+function categoryOf(channel,aliases){return aliases.get(String(channel.source_parent_id||channel.parentId||''))||''}
 function channels(){
  const all=(ctx.data.channels||[]).slice(),sort=(a,b)=>Number(a.position||0)-Number(b.position||0)||String(a.name||'').localeCompare(String(b.name||''),'fr');
  const cats=all.filter(x=>x.type==='category').sort(sort),rooms=all.filter(x=>x.type!=='category').sort(sort),edit=canEditChannels();
+ const aliases=categoryIndex(cats);
  const create=edit?'<form id="csm-create-channel" class="csm-form csm-sub" hidden><h3>Créer un salon ou une catégorie</h3>'+field('Nom','name','','required maxlength="100"')+'<label class="csm-field">Type<select name="type">'+options('text',types)+'</select></label><label class="csm-field">Catégorie<select name="parentId">'+options('',[['','Aucune'],...cats.map(x=>[x.id,x.name])])+'</select></label><button type="submit" class="csm-btn primary">Créer</button></form>':info('Permissions insuffisantes pour modifier les salons.');
  return '<div class="csm-discord-channels"><header class="csm-discord-channels-head"><h2>Salons</h2>'+(edit?'<button id="csm-reorder-open" type="button">Réorganiser</button>':'')+'</header>'+
   (ctx.source&&isNative()?'<div class="csm-actions">'+btn('↻ Synchroniser depuis la plateforme liée','sync-native')+btn('Sauvegarde des messages accessibles','mirror-history')+'</div>':'')+
   '<div id="csm-channel-editor"></div>'+create+
-  '<div class="csm-discord-channels-list">'+cats.map(c=>'<section class="csm-discord-category"><header><strong>'+escapeHtml(c.name)+'</strong>'+(edit?'<button type="button" data-csm-edit-channel="'+escapeHtml(c.id)+'">Modifier</button>':'')+'</header>'+rooms.filter(x=>String(x.source_parent_id||x.parentId||'')===String(c.source_channel_id||c.id)).map(chanItem).join('')+'</section>').join('')+
-  rooms.filter(x=>!x.source_parent_id&&!x.parentId).map(chanItem).join('')+(all.length?'':info('Aucun salon disponible.'))+'</div>'+
+  '<div class="csm-discord-channels-list">'+cats.map(c=>'<section class="csm-discord-category"><header><strong>'+escapeHtml(c.name)+'</strong>'+(edit?'<button type="button" data-csm-edit-channel="'+escapeHtml(c.id)+'">Modifier</button>':'')+'</header>'+rooms.filter(x=>categoryOf(x,aliases)===String(c.source_channel_id||c.id)).map(chanItem).join('')+'</section>').join('')+
+  rooms.filter(x=>!categoryOf(x,aliases)).map(chanItem).join('')+(all.length?'':info('Aucun salon disponible.'))+'</div>'+
   (edit?'<button type="button" id="csm-open-create" class="csm-discord-create-fab">＋ Créer</button>':'')+'<p class="csm-discord-channels-caption">'+escapeHtml(note())+'</p></div>';
 }
 /* Discord-style permission categories; CMD Hosting remains a separate owner-controlled server permission. */
@@ -995,7 +1002,7 @@ function close(){$('#serverSettingsModal')?.classList.remove('on','csm-open')}
 async function openChannelContext(target){
  const channelRow=target.closest('[data-native-channel]');
  const group=target.closest('.cmd-server-section');
- const categoryId=group?.querySelector('[data-csm-channel-settings]')?.dataset.csmChannelSettings;
+ const categoryId=group?.dataset.categoryId;
  const channelId=String(channelRow?.dataset.nativeChannel||categoryId||'');
  if(!channelId)return;
  try{await getContext()}catch(e){notify('Menu du salon : '+e.message,false);return}
@@ -1056,7 +1063,7 @@ document.addEventListener('click',e=>{if(Date.now()<csmLongPressFiredUntil&&e.ta
 
 async function update(){
  nativeMemberCache=null;await getContext();render();
- try{const st=state();if(st?.nativeGuild&&typeof selectNative==='function')await selectNative(st.nativeGuild)}catch{}
+ try{const st=state();if(st?.nativeGuild&&typeof selectNative==='function')await selectNative(st.nativeGuild,document.querySelector('.rail-server.active'))}catch{}
 }
 function requireConfirmation(message){
  if(ctx?.source&&isNative())return confirm('Serveur externe importé : '+message+'\n\nCette action peut aussi modifier le serveur externe si un bot autorisé est connecté. Continuer ?');
@@ -1186,17 +1193,21 @@ function openChannelReorderChooser(){
 }
 function openChannelReorderMode(mode){
  if(!isNative()||!canEditChannels()||!['category','text','voice'].includes(mode))return;
- const src=ctx.data.channels||[],allowed=mode==='category'?['category']:mode==='voice'?['voice']:['text','announcement','forum'];
+ const src=ctx.data.channels||[],allowed=mode==='category'?['category']:mode==='voice'?['voice']:['text','announcement','forum','media'];
  const sort=(a,b)=>Number(a.position||0)-Number(b.position||0)||String(a.name||'').localeCompare(String(b.name||''),'fr');
  const items=src.filter(c=>allowed.includes(String(c.type))).slice().sort(sort);
  const cats=src.filter(c=>c.type==='category').slice().sort(sort);
- const catById=new Map();
- for(const c of cats){const key=String(c.source_channel_id||c.id);catById.set(key,key);catById.set(String(c.id),key)}
- const groupOf=c=>catById.get(String(c.source_parent_id||c.parentId||''))||'';
+ const catById=categoryIndex(cats);
+ const groupOf=c=>categoryOf(c,catById);
+ const linkedRooms=src.filter(c=>c.type!=='category');
+ const linkedCount=new Map();
+ for(const room of linkedRooms){const key=groupOf(room);linkedCount.set(key,(linkedCount.get(key)||0)+1)}
+ // The server only updates category positions; never detach or reorder their children.
+ const initialParents=new Map(linkedRooms.map(room=>[String(room.id),groupOf(room)]));
  const label=mode==='category'?'Catégories':mode==='text'?'Salons textuels':'Salons vocaux';
  document.querySelector('#csm-reorder-screen')?.remove();
  const page=document.createElement('div');page.id='csm-reorder-screen';
- const rowHtml=c=>'<div class="csm-sort-row" role="listitem" data-sort-id="'+escapeHtml(String(c.id))+'" data-sort-kind="'+escapeHtml(String(c.type))+'"><span class="csm-sort-symbol">'+(mode==='category'?'▦':mode==='voice'?'🔊':'#')+'</span><div class="csm-sort-title"><strong>'+escapeHtml(c.name)+'</strong></div><button type="button" class="csm-sort-grip" title="Maintenir et déplacer avec le doigt" aria-label="Déplacer '+escapeHtml(c.name)+'" aria-describedby="csm-sort-help">⠿</button></div>';
+ const rowHtml=c=>'<div class="csm-sort-row" role="listitem" data-sort-id="'+escapeHtml(String(c.id))+'" data-sort-kind="'+escapeHtml(String(c.type))+'"><span class="csm-sort-symbol">'+(mode==='category'?'▦':mode==='voice'?'🔊':'#')+'</span><div class="csm-sort-title"><strong>'+escapeHtml(c.name)+'</strong>'+(mode==='category'?'<small class="csm-sort-child-count">'+(linkedCount.get(String(c.source_channel_id||c.id))||0)+' salon(s) lié(s)</small>':'')+'</div><button type="button" class="csm-sort-grip" title="Maintenir et déplacer avec le doigt" aria-label="Déplacer '+escapeHtml(c.name)+'" aria-describedby="csm-sort-help">⠿</button></div>';
  const groups=[{id:'',name:'Sans catégorie'},...cats.map(c=>({id:String(c.source_channel_id||c.id),name:String(c.name) }))];
  const content=mode==='category'?items.map(rowHtml).join(''):groups.map(g=>{
    const children=items.filter(c=>groupOf(c)===g.id);
@@ -1204,7 +1215,7 @@ function openChannelReorderMode(mode){
     '<div class="csm-sort-rows" role="group" aria-label="'+escapeHtml(g.name)+'">'+children.map(rowHtml).join('')+'</div></section>';
  }).join('');
  page.innerHTML='<header><button type="button" data-sort-close aria-label="Retour">‹</button><strong>Salons</strong><button type="button" data-sort-done>Terminé</button></header>'+
- '<p id="csm-sort-help" class="csm-reorder-instructions">'+(mode==='category'?'Maintiens les six points et glisse la catégorie plus haut ou plus bas.':'Maintiens les six points et dépose le salon dans une autre catégorie, même vide. Approche ton doigt du bord de l’écran pour faire défiler.')+'</p>'+
+ '<p id="csm-sort-help" class="csm-reorder-instructions">'+(mode==='category'?'Glisse la catégorie avec les six points. Tous ses salons liés suivent automatiquement.':'Maintiens les six points et dépose le salon dans une autre catégorie, même vide. Approche ton doigt du bord de l’écran pour faire défiler.')+'</p>'+
  '<div class="csm-reorder-scroll"><div class="csm-reorder-list '+(mode==='category'?'csm-sort-categories':'csm-sort-with-categories')+'" role="list">'+content+'</div></div>'+
  '<p class="csm-reorder-status" role="status" aria-live="polite">'+(items.length?'Déplace un élément avec son icône ⠿.':'Aucun élément de ce type à réorganiser.')+'</p>';
  document.body.append(page);document.body.classList.add('csm-reordering');
@@ -1308,7 +1319,12 @@ function openChannelReorderMode(mode){
    const actual=saved.filter(c=>allowed.includes(String(c.type))).slice().sort(sort).map(c=>String(c.id));
    const expected=after.map(x=>String(x.id));
    if(actual.length!==expected.length||actual.some((v,i)=>v!==expected[i]))throw Error('Le serveur ne confirme pas encore le nouvel ordre.');
-   if(mode!=='category'){
+   if(mode==='category'){
+    const aliases=categoryIndex(saved.filter(c=>c.type==='category'));
+    for(const room of saved.filter(c=>c.type!=='category')){
+     if(initialParents.has(String(room.id))&&initialParents.get(String(room.id))!==categoryOf(room,aliases))throw Error('La catégorie d’un salon a changé pendant la réorganisation.');
+    }
+   }else{
     const aliases=new Map();
     for(const c of (ctx.data.channels||[]).filter(c=>c.type==='category')){
      const canonical=String(c.source_channel_id||c.id);
@@ -1322,14 +1338,14 @@ function openChannelReorderMode(mode){
      if(!ch||parent!==expectedParent)throw Error('Le serveur ne confirme pas le changement de catégorie.');
     }
    }
-   status.textContent='✓ Ordre et catégorie confirmés après lecture du serveur.';
+   status.textContent=mode==='category'?'✓ Catégories réorganisées, salons liés conservés.':'✓ Ordre et catégorie confirmés après lecture du serveur.';
   }catch(err){
    status.textContent='Commande acceptée, mais vérification incomplète : '+err.message+' Ouvre à nouveau Réorganiser pour contrôler.';
   }finally{saving=false}
  };
  const close=()=>{if(saving)return;stop();
   if(highlightedBucket){highlightedBucket.style.borderColor='';highlightedBucket.style.background='';highlightedBucket.classList.remove('csm-sort-target');highlightedBucket=null}
-  controller.abort();page.remove();document.body.classList.remove('csm-reordering');void getContext().then(()=>{if(currentTab==='channels')render()}).catch(e=>notify(e.message,false))};
+  controller.abort();page.remove();document.body.classList.remove('csm-reordering');void update().catch(e=>notify(e.message,false))};
  page.querySelector('[data-sort-close]').onclick=close;page.querySelector('[data-sort-done]').onclick=close;
  page.addEventListener('pointerdown',e=>{
   const grip=e.target.closest('.csm-sort-grip');if(!grip||saving||!items.length)return;
@@ -1759,7 +1775,6 @@ function install(){
  const closeButton=$('#serverSettingsClose');if(closeButton)closeButton.onclick=close;
 }
 document.addEventListener('click',e=>{
- const gear=e.target.closest('[data-csm-channel-settings]');if(gear){e.preventDefault();open('channels').then(()=>editChannel(gear.dataset.csmChannelSettings));return}
  if(e.target.closest('[data-csm-open-settings]')){e.preventDefault();open();return}
  if(e.target.closest('.cmd-server-heading')&&!e.target.closest('a,button,input'))menu();
  if(e.target.closest('#serverSettingsModal .csm-open-outside'))close();

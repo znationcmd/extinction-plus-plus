@@ -99,7 +99,7 @@
 .sphere-app .cmd-server-settings:focus-visible,.sphere-app .cmd-category-settings:focus-visible,.sphere-app .cmd-channel-settings:focus-visible{outline:2px solid #a78bfa;outline-offset:1px}
 .sphere-app .cmd-server-heading>div{flex:1;min-width:0}
 .sphere-app .cmd-server-section{position:relative}
-.sphere-app .cmd-server-section>.cmd-category-toggle{padding-right:38px}
+.sphere-app .cmd-server-section>.cmd-category-toggle{padding-right:6px}
 .sphere-app .cmd-category-settings{position:absolute;right:0;top:7px}
 .sphere-app .cmd-category-children,.sphere-app .cmd-server-channels{position:relative}
 .sphere-app.cmd-native-selected .cmd-channel-row:has(+.cmd-channel-settings){padding-right:41px}
@@ -672,7 +672,7 @@ body:has(.sphere-app #channelOverlay.on) #cmd-sphere-tools{
 .sphere-app.cmd-native-selected .cmd-server-quick {display:none!important}
 .sphere-app.cmd-native-selected .cmd-server-heading {cursor:pointer;min-height:42px}
 .sphere-app.cmd-native-selected .cmd-server-heading strong::after {content:"⌄";font-size:16px;font-weight:700;color:#d4c7e5;margin-left:7px}
-.sphere-app.cmd-native-selected .cmd-server-settings {display:none!important}
+.sphere-app.cmd-native-selected .cmd-server-settings{display:grid!important;place-items:center;flex:none;width:36px;height:36px;min-width:36px;padding:0;border:1px solid #ffffff24;background:#493858;color:#f1e7fa;font-size:19px;border-radius:10px;line-height:1}
 .sphere-app.cmd-native-selected .cmd-server-channels {padding-top:7px!important}
 .sphere-app.cmd-native-selected .cmd-server-head {padding-top:10px!important;padding-bottom:10px!important}
 .sphere-app.cmd-native-selected .cmd-server-search {margin-top:8px!important}
@@ -909,3 +909,8 @@ body:has(.sphere-app #channelOverlay.on) #cmd-sphere-tools{
     body>#channelOverlay.on #channelSend{min-width:59px!important;padding:0 5px!important}
   }
 }
+
+/* Single server settings entrance: no row-level gears or reserved gutter. */
+.sphere-app.cmd-native-selected .cmd-category-settings,.sphere-app.cmd-native-selected .cmd-channel-settings{display:none!important}
+.sphere-app.cmd-native-selected .cmd-server-heading>div{flex:1;min-width:0}
+.sphere-app.cmd-native-selected .cmd-server-settings:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
