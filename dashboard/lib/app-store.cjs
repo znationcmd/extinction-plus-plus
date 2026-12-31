@@ -6,6 +6,10 @@ const Pool = [pgModule.Pool, pgModule.Pool?.default, pgModule.default?.Pool, pgM
 if (!Pool) throw new Error('Pilote PostgreSQL incompatible : Pool indisponible.');
 const snapshots = new WeakMap();
 let pool, initialized;
+let writeTail=Promise.resolve();
+function serialized(fn){const job=writeTail.then(fn,fn);writeTail=job.catch(()=>{});return job;}
+async function retryLock(fn){for(let attempt=0;;attempt++){try{return await fn();}catch(e){if(!['55P03','40P01','40001'].includes(e.code)||attempt>=3)throw e;console.warn('APP STORE SQL RETRY code='+e.code+' attempt='+(attempt+1));await new Promise(resolve=>setTimeout(resolve,150*(attempt+1)+Math.floor(Math.random()*150)));}}}
+
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const object = v => v && typeof v === 'object' && !Array.isArray(v);
 const identity = v => v?.id ? String(v.id) : v?.guildId && v?.userId ? `${v.guildId}:${v.userId}` : null;
@@ -49,7 +53,7 @@ async function read(file, defaults={}) {
   } else data=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):defaults;
   const value={...defaults,...data};snapshots.set(value,structuredClone(value));return value;
 }
-async function write(file,value) {
+async function writeOnce(file,value) {
   const base=snapshots.get(value);
   if(!base) throw new Error('Lecture du stockage requise avant écriture.');
   if(equal(base,value))return;
@@ -76,9 +80,9 @@ async function write(file,value) {
   }
 }
 // Atomic checkout: evaluate against the latest state under the same row lock as write().
-async function transact(file,mutate){
+async function transactOnce(file,mutate){
   if(process.env.NODE_ENV==='production'&&!process.env.DATABASE_URL)throw Object.assign(new Error('Stockage partagé indisponible.'),{status:503});
-  if(!process.env.DATABASE_URL){const state=await read(file);const result=mutate(state);if(result&&typeof result.then==='function')throw Error('Transaction synchrone requise.');await write(file,state);return result;}
+  if(!process.env.DATABASE_URL){const state=await read(file);const result=mutate(state);if(result&&typeof result.then==='function')throw Error('Transaction synchrone requise.');await writeOnce(file,state);return result;}
   const c=await (await ready()).connect();
   try{
     await c.query('BEGIN');
@@ -95,4 +99,6 @@ async function transact(file,mutate){
     await c.query('COMMIT');console.info('SHOP CHECKOUT database committed');return result;
   }catch(e){await c.query('ROLLBACK').catch(()=>{});if(['55P03','57014'].includes(e.code))throw Object.assign(Error('Stockage temporairement occupé. Réessaie avec le même panier.'),{status:503,code:e.code});throw e;}finally{c.release();}
 }
+function write(file,value){return serialized(()=>retryLock(()=>writeOnce(file,value)));}
+function transact(file,mutate){return serialized(()=>retryLock(()=>transactOnce(file,mutate)));}
 module.exports={read,write,merge,identity,ready,transact};
