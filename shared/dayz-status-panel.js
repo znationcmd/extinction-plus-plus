@@ -241,7 +241,7 @@ async function handle(i,{client,loadDb}){
   await i.deferReply({ephemeral:true});
   const db=await loadDb(), s=servers(db,i.guildId).find(s=>String(s.id)===id.slice((PREFIX+'restart:').length));
   if(!s||!panel.configured(s)){await i.editReply('Serveur non lié ou redémarrage non configuré.');return true;}
-  for(const [key,c] of confirmations)if(c.expires<Date.now()||c.user===i.user.id)confirmations.delete(key);
+  for(const [key,c] of confirmations)if(c.expires<Date.now())confirmations.delete(key);
   const nonce=randomUUID(),expires=Date.now()+60000;
   confirmations.set(nonce,{user:i.user.id,guild:i.guildId,serverId:String(s.id),expires});
   await i.editReply({content:'⚠️ Confirmer le redémarrage de **'+label(s)+'** ? Les joueurs seront déconnectés temporairement.',components:[new Row().addComponents(new Button().setCustomId(PREFIX+'confirm:'+nonce).setLabel('Confirmer le redémarrage').setStyle(Style.Danger),new Button().setCustomId(PREFIX+'cancel:'+nonce).setLabel('Annuler').setStyle(Style.Secondary))]});
