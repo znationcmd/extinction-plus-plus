@@ -123,7 +123,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    }
  }
  // Resume the specific failed start only after verifying every staged CE file.
- if(recover?.status==='uncertain' && recover.staffTreasureTest===true && recover.cePlan && String(recover.error||'').includes('(404)')){
+ if(recover?.status==='uncertain' && recover.staffTreasureTest===true && recover.cePlan && recover.safeStopRecovery20261231===true && String(recover.error||'').includes('Cycle interrompu')){
   const found=findServer(db,recover.guildId,recover.serverId);
   if(found){
    const s={...found,guildId:recover.guildId};
@@ -136,12 +136,12 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
       const data=await files.download(ftp,s.restartMissionPath+'/'+p.paths[i],0,8*1024*1024);
       if(crypto.createHash('sha256').update(data.toString('utf8')).digest('hex')!==p.updatedHashes[i])throw Error('CE file mismatch; recovery requires reconciliation');
      }}finally{ftp.close();}
-     if(stopped(observed.status)){
-      await (deps.power||panel.power)(db,s,'start');
-      recover.status='waiting_start';
-     }else{
-      recover.status='loading';recover.startedObservedAt=now;
-     }
+     // Do not trigger a restart or infer a spawn from a running server.
+     console.info('SHOP RECOVERY FILES VERIFIED batch='+recover.id+' status='+observed.status);
+     if(!running(observed.status))return;
+     const marker=externalRestart.epoch(observed.lastStatusChange);
+     if(!Number.isFinite(marker)||marker<=Number(recover.changedAt||0))return;
+     recover.status='loading';recover.startedObservedAt=now;
      recover.changedAt=now;
      for(const id of recover.orderIds||[])model.updateOrder(db,id,recover.guildId,{status:'restart_reserved'});
      await saveDb(db);
