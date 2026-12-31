@@ -23,6 +23,11 @@ const commands = [
   new SlashCommandBuilder().setName('dashboard').setDescription('Obtenir le lien du Dashboard Extinction++ RSS'),
   new SlashCommandBuilder().setName('quetes').setDescription('Ouvrir les quêtes Extinction++ RSS'),
   new SlashCommandBuilder().setName('rp').setDescription('Ouvrir le système RP Extinction++ RSS'),
+  new SlashCommandBuilder().setName('portefeuille').setDescription('Afficher tes documents fictifs validés DAYZ RP').setDMPermission(false)
+    .addStringOption(o=>o.setName('document').setDescription('Filtrer les documents RP').addChoices(
+      {name:'Tous les documents',value:'all'},{name:'Carte d’identité RP',value:'identity'},{name:'Permis de conduire RP',value:'drive'},
+      {name:'Permis de port d’armes RP',value:'weapon'},{name:'Carte grise RP',value:'vehicle'}))
+    .addIntegerOption(o=>o.setName('page').setDescription('Page du portefeuille').setMinValue(1)),
   new SlashCommandBuilder().setName('stats').setDescription('Ouvrir les statistiques Extinction++ RSS'),
   new SlashCommandBuilder().setName('economy').setDescription('Ouvrir économie et banque Extinction++ RSS'),
   new SlashCommandBuilder().setName('tickets').setDescription('Ouvrir les tickets Extinction++ RSS'),
