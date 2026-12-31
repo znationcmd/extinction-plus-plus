@@ -175,6 +175,16 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      companionAttempt.set(b.id,now);
      try{const attached=await (deps.attachCompanions||companions.attach)(db,s,b,{checkClasses:deps.checkCompanionClasses});if(attached.length){await saveDb(db);console.info('SHOP ORDERS ATTACHED TO EVENT batch='+b.id+' orders='+attached.join(','));}}catch(e){console.warn('SHOP EVENT COMPANIONS WAITING',e.code||e.name);continue;}
     }
+    // Object Spawner deliveries are staged without interrupting players.
+    if(!b.ceOrder&&!b.vehicleOps&&!b.staffGroundTest){
+     if(!running(status))continue;
+     const marker=externalRestart.epoch(statusInfo.lastStatusChange);
+     if(!Number.isFinite(marker)||marker<=0)continue;
+     b.status='staging_live';b.stagedBootMarker=marker;b.changedAt=now;await saveDb(db);
+     await (deps.write||write)(db,s,b,b.payload,deps);
+     b.status='awaiting_external_restart';b.changedAt=now;await saveDb(db);
+     continue;
+    }
     if(b.externalRestart&&(!running(status)||!groundTest.empty(statusInfo))){if(now-Date.parse(b.createdAt)>30*60*1000)throw Error('Serveur non disponible et vide après redémarrage externe.');continue;}
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
     if(cryptoEvent.eventName(b)){if(!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent}))||!groundTest.empty(statusInfo))continue;}
@@ -182,6 +192,13 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
     if(b.externalRestart||b.staffGroundTest){const current=await (deps.status||panel.status)(db,s);if(b.externalRestart?(!running(current.status)||!groundTest.empty(current)):!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
     b.status='waiting_stop';b.changedAt=now;await saveDb(db);if(b.cePlan?.persistenceMode==='retire_96h')console.info('SHOP PERSISTENCE PLAN READY batch='+b.id+' protection='+b.cePlan.protectionSeconds+' classes='+b.cePlan.protectedClasses.length);
+   }else if(b.status==='staging_live'){
+    throw Error('Live staging interrupted; reconcile dedicated file before retry');
+   }else if(b.status==='awaiting_external_restart'){
+    if(!running(status))continue;
+    const marker=externalRestart.epoch(statusInfo.lastStatusChange);
+    if(!Number.isFinite(marker)||marker<=b.stagedBootMarker||marker<b.changedAt)continue;
+    b.status='loading';b.startedObservedAt=now;await saveDb(db);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
     b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
