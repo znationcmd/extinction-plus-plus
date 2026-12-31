@@ -56,7 +56,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    if(b.status==='requested'){
     if(b.externalRestart&&(!running(status)||!groundTest.empty(statusInfo))){if(now-Date.parse(b.createdAt)>30*60*1000)throw Error('Serveur non disponible et vide après redémarrage externe.');continue;}
     if(!running(status)&&!stopped(status)){b.firstCheckedAt??=now;if(now-b.firstCheckedAt>900000)throw new Error('État initial non confirmé.');await saveDb(db);continue;}
-    if(cryptoEvent.eventName(b)){if(!groundTest.empty(statusInfo)||!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent})))continue;}
+    if(cryptoEvent.eventName(b)){if(!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent}))||!groundTest.empty(statusInfo))continue;}
     if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await (deps.planCE||ce.plan)(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
     if(b.externalRestart||b.staffGroundTest){const current=await (deps.status||panel.status)(db,s);if(b.externalRestart?(!running(current.status)||!groundTest.empty(current)):!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
@@ -81,7 +81,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      await (deps.verifyVehicles||ce.verifyApplied)(db,s,b.cePlan);
      b.status='complete';b.completedAt=new Date(now).toISOString();vehicleOutcome(db,b,'complete',now);await saveDb(db);continue;
     }
-    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;if(cryptoEvent.eventName(b)&&!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent,cleanup:true})))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
+    if(b.ceOrder){if(cryptoEvent.eventName(b)&&!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent,cleanup:true})))continue;if(!groundTest.empty(statusInfo))continue;b.status='ce_cleanup_stop';await saveDb(db);await (deps.power||panel.power)(db,s,'stop');b.changedAt=now;await saveDb(db);continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }

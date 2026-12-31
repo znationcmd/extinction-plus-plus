@@ -240,6 +240,7 @@ client.once('clientReady', () => {
   require('./shared/dayz-mod-worker').startWorker({ client, loadDb });
   require('./shared/bot-job-worker').start({client,loadDb,saveDb});
   require('./shared/game-log-worker').start({client,loadDb,saveDb});
+  require('./shared/treasure-visuals.cjs').start({client,loadDb,saveDb});
   require('./shared/faction-fiches').register(client).then(()=>console.log('Fiches faction : commandes enregistrées.')).catch(()=>console.warn('Fiches faction : commandes indisponibles.'));
   require('./shared/faction-fiches').start({client,loadDb,saveDb});
   require('./shared/rp-administration').start({client,loadDb,saveDb}).catch(e=>console.warn('RP : '+e.message));
@@ -261,6 +262,7 @@ client.on('interactionCreate', async interaction => {
       const choices=v.list(db,g,u,admin).filter(d=>['vehicle_queued','vehicle_active','vehicle_cancel_queued'].includes(d.status)).filter(d=>[d.id,d.itemName,d.map,d.userId].some(s=>String(s||'').toLowerCase().includes(q))).slice(0,25).map(d=>({name:(String(d.itemName||'Véhicule')+' — '+d.map+' · '+d.id.slice(0,8)).slice(0,100),value:d.id}));
       return interaction.respond(choices);
     }
+    if(await require('./shared/treasure-visuals.cjs').handle(interaction,{loadDb,saveDb,isAdmin}))return;
     if(await require('./shared/dayz-entertainment').handle(interaction))return;
     if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
     if(await require('./shared/rss-tickets').aiHandle(interaction,{loadDb,saveDb,client}))return;
