@@ -74,10 +74,10 @@ function start({client,loadDb,saveDb}){let busy=false;
  }catch(e){console.error('Événements automatiques : service indisponible.');}finally{if(lock){await lock.query('SELECT pg_advisory_unlock(221100,1718)').catch(()=>{});lock.release();}busy=false;}}
  tick();const timer=setInterval(tick,30000);timer.unref();
  // Power/delivery cycle must not wait for ADM, FTP audits, Discord feeds or image generation.
- const cycle=require('./restart-cycle-lock.cjs'),events=require('./restart-events.cjs');
+ const cycle=require('./restart-cycle-lock.cjs');
  let cycleBusy=false;
  async function cycleTick(){if(cycleBusy)return;cycleBusy=true;try{await cycle.run(async()=>{
-  await require('./restart-shop-worker').tick({loadDb,saveDb,announceEvent:args=>events.announceDiscord(client,args)});
+  await require('./restart-shop-worker').tick({loadDb,saveDb});
   try{await require('./cmd-sakhal-lock-test.cjs').tick({loadDb,saveDb});}catch(e){console.warn('SHOP OPERATOR TEST ERROR',e.name);}
   try{await require('./operations-worker').tick({loadDb,saveDb,cycleLocked:true});}catch(e){console.warn('SHOP SCHEDULE ERROR',e.name);}
  },{tryOnly:true});}catch(e){console.warn('SHOP RESTART WORKER ERROR',e.name,String(e.message||'').slice(0,120));}finally{cycleBusy=false;}}

@@ -32,7 +32,14 @@ async function updateHunt(client,db,e,saveDb,now){
 }
 async function tick({client,loadDb,saveDb,now=Date.now(),owner=process.env.GUILD_ID}){
  if(!owner)return;const db=await loadDb();if(hunt.ensure(db,now,owner))await saveDb(db);
- for(const b of db.restartBatches||[]){if(b.guildId!==owner)continue;for(const cleanup of [false,true])try{await updateNotice(client,db,b,cleanup,saveDb,now);}catch(e){console.warn('SHOP EVENT COUNTDOWN WAITING',e.code||e.name);}}
+ // Notices are emitted independently of panel/FTP status, even if the game server is busy.
+ // The power worker only proceeds after reading the persisted 15-minute deadline.
+ for(const b of db.restartBatches||[]){if(b.guildId!==owner)continue;
+  if(events.eventName(b)){const s=scope.servers(db,b.guildId).find(s=>s.id===b.serverId&&s.enabled!==false);const cleanup=b.status==='loading'&&b.ceOrder&&Number.isFinite(b.startedObservedAt)&&now-b.startedObservedAt>=b.bootSeconds*1000;
+   if(s&&(b.status==='requested'||cleanup)){const key=events.noticeKey(Boolean(cleanup)),note=b[key];if(!note||!Number.isFinite(Date.parse(note.announcedAt))||Date.parse(note.dueAt)-Date.parse(note.announcedAt)<events.NOTICE_MS||!Number.isFinite(Date.parse(note.dueAt))){await events.beforeStop({db,s,b,now,saveDb,cleanup:Boolean(cleanup),announce:args=>events.announceDiscord(client,args)});if(b[key]?.messageId)remembered('notice:'+b.id+':'+Boolean(cleanup),signature('countdown',b[key].dueAt),now);}}
+  }
+  for(const cleanup of [false,true])try{await updateNotice(client,db,b,cleanup,saveDb,now);}catch(e){console.warn('SHOP EVENT COUNTDOWN WAITING',e.code||e.name);}
+ }
  for(const e of db.treasureHunts||[]){if(e.guildId!==owner)continue;try{await updateHunt(client,db,e,saveDb,now);}catch(error){console.warn('SHOP TREASURE PANEL WAITING',error.code||error.name);}}
 }
 function start(options){async function run(){if(busy)return;busy=true;let conn,locked=false;try{if(process.env.DATABASE_URL){conn=await(await require('../dashboard/lib/app-store.cjs').ready()).connect();locked=Boolean((await conn.query('SELECT pg_try_advisory_lock(221100,1722) AS locked')).rows[0]?.locked);if(!locked)return;}await tick(options);}catch(e){console.warn('SHOP TREASURE VISUALS ERROR',e.code||e.name);}finally{if(conn){if(locked)try{await conn.query('SELECT pg_advisory_unlock(221100,1722)');}catch(e){conn.release(e);conn=null;}if(conn)conn.release();}busy=false;}}
