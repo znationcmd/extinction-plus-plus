@@ -33,6 +33,14 @@ function run(name, args, cwd, env) {
   child.on('exit', (code, signal) => {
     children.delete(child);
     console.log(`[${name}] exited with code ${code}, signal ${signal}`);
+    if (!stopping && name === 'bot' && config.DISCORD_TOKEN) {
+      // A killed gateway worker must reconnect; do not terminate the HTTP supervisor.
+      discordReady = false;
+      console.error('[bot] unexpectedly stopped; scheduling Discord reconnect in 5s.');
+      const retry = setTimeout(() => { if (!stopping) attachBot(); }, 5000);
+      retry.unref();
+      return;
+    }
     if (!stopping && name === 'dashboard' && config.DISCORD_TOKEN) {
       console.error('[dashboard] stopped; Discord bot remains running.');
       return;
@@ -75,10 +83,14 @@ if(hasDashboardBuild) {
 }
 
 
-if (config.DISCORD_TOKEN) {
+function attachBot() {
+  if (stopping) return;
   const bot=run('bot',[path.join(__dirname,'index.js')],__dirname,env);
   bot.on('message',m=>{if(m.type==='discordReady')discordReady=!!m.ready;});
   bot.on('exit',()=>{discordReady=false;});
+}
+if (config.DISCORD_TOKEN) {
+  attachBot();
 } else {
   console.log('DISCORD_TOKEN missing in env/config.js: dashboard only mode.');
 }
