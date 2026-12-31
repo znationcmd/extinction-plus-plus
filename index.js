@@ -196,6 +196,7 @@ client.once('clientReady', () => {
 
   let lockTestBusy=false;
   const tryLockTest=async()=>{
+   if(process.env.CMD_TREASURE_POSITION_TEST)return;
    if(lockTestBusy)return;lockTestBusy=true;try{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
    const db=await loadDb();const marker='sakhal-lock-test-5353-10156-20261230';
@@ -212,6 +213,7 @@ client.once('clientReady', () => {
   setTimeout(runLockTest,30000).unref();
   setInterval(runLockTest,120000).unref();
   const tryTreasureTest=async()=>{
+   if(process.env.CMD_TREASURE_POSITION_TEST)return;
    const g=String(process.env.GUILD_ID||'');if(!g)return;
    const db=await loadDb(),marker='sakhal-treasure-test-5353-10156-20261230';
    if(db.cmdRequestedTests?.[marker])return;

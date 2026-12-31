@@ -77,6 +77,7 @@ function start({client,loadDb,saveDb}){let busy=false;
  const cycle=require('./restart-cycle-lock.cjs');
  let cycleBusy=false;
  async function cycleTick(){if(cycleBusy)return;cycleBusy=true;try{await cycle.run(async()=>{
+  try{await require('./treasure-position-test.cjs').tick({loadDb,saveDb});}catch(e){console.warn('SHOP TREASURE POSITION TEST ERROR',e.name);}
   await require('./restart-shop-worker').tick({loadDb,saveDb});
   try{await require('./cmd-sakhal-lock-test.cjs').tick({loadDb,saveDb});}catch(e){console.warn('SHOP OPERATOR TEST ERROR',e.name);}
   try{await require('./operations-worker').tick({loadDb,saveDb,cycleLocked:true});}catch(e){console.warn('SHOP SCHEDULE ERROR',e.name);}

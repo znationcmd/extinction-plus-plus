@@ -51,6 +51,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
  for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
   try{
    if(!s)throw new Error('Serveur absent.');
+   if(require('./treasure-position-test.cjs').hold(db,s,b))continue;
    if(['sending_stop','writing','sending_start','clearing'].includes(b.status))throw new Error('Opération interrompue.');
    const statusInfo=await (deps.status||panel.status)(db,s),status=statusInfo.status;
    if(b.status==='requested'){
