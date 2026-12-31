@@ -49,7 +49,28 @@ function checkVehicleBatch(db,s,b){
  }
 }
 async function tick({loadDb,saveDb,now=Date.now(),...deps}){
- let db=await loadDb();try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
+ let db=await loadDb();
+ // Recovery requested by the operator on 2026-12-31. Logs proved that this
+ // particular batch failed at sending_stop, BEFORE CE files were written.
+ // Never apply this to another uncertain batch or to an already recovered one.
+ const recoveryId='cmd-ground-test-670a41266f8731ba9924fc242bd2208d';
+ const recover=db.restartBatches?.find(b=>b.id===recoveryId);
+ if(recover?.status==='uncertain' && !recover.safeStopRecovery20261231 &&
+    recover.error?.includes('Cycle interrompu') &&
+    (db.deliveries||[]).some(d=>recover.orderIds?.includes(d.id)&&d.status==='restart_uncertain')){
+   const found=findServer(db,recover.guildId,recover.serverId);
+   if(found && recover.staffGroundTest===true && recover.ceOrder &&
+      require('./cmd-shop-ground-test.cjs').validBatch(db,{...found,guildId:recover.guildId},recover)){
+     recover.safeStopRecovery20261231=true;
+     recover.status='requested';
+     recover.changedAt=now;
+     delete recover.eventRestartNotice;
+     for(const orderId of recover.orderIds||[])model.updateOrder(db,orderId,recover.guildId,{status:'restart_reserved'});
+     await saveDb(db);
+     console.info('SHOP SAFE RECOVERY REQUEUED batch='+recoveryId+' previous_phase=sending_stop');
+   }
+ }
+ try{await externalRestart.poll(db,{saveDb,now,status:deps.status||panel.status,findServer});}catch(e){console.warn('SHOP EXTERNAL RESTART WATCH ERROR '+String(e.message).slice(0,160));db=await loadDb();}for(const d of (db.deliveries||[]).filter(d=>d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial)){try{const found=findServer(db,d.guildId,d.serverId);if(found&&await groundTest.queueShopTrial(db,{...found,guildId:d.guildId})){await saveDb(db);console.log('SHOP LOCK TRIAL QUEUED '+d.id);break;}}catch(e){console.warn('SHOP LOCK TRIAL BLOCKED '+e.message);}}const ids=(db.restartBatches||[]).filter(b=>!['complete','reviewed','rejected','uncertain'].includes(b.status)).map(b=>b.id);
  for(const id of ids){db=await loadDb();const b=db.restartBatches?.find(b=>b.id===id);if(!b)continue;const found=findServer(db,b.guildId,b.serverId),s=found&&{...found,guildId:b.guildId};
   try{
    if(!s)throw new Error('Serveur absent.');
