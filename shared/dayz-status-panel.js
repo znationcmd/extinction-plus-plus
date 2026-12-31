@@ -235,10 +235,12 @@ function start({client,loadDb}){
 }
 async function handle(i,{client,loadDb}){
  const id=String(i.customId||'');if(!id.startsWith(PREFIX))return false;
- if(i.guildId!==guildId()||i.channelId!==CHANNEL){await i.reply({ephemeral:true,content:'Salon non autorisé.'});return true;}
- if(!isAuthorized(i)){await i.reply({ephemeral:true,content:'🔒 Redémarrage réservé aux administrateurs de CMD EXTINCTION.'});return true;}
+ // Acknowledge before any permission checks or database work: Discord's deadline is 3 seconds.
+ if(i.isButton())await i.deferReply({ephemeral:true});
+ console.info('DAYZ RESTART BUTTON ACK '+id.split(':')[1]+' guild='+String(i.guildId||'')+' channel='+String(i.channelId||''));
+ if(i.guildId!==guildId()||i.channelId!==CHANNEL){await i.editReply('Salon non autorisé.');return true;}
+ if(!isAuthorized(i)){await i.editReply('🔒 Redémarrage réservé aux administrateurs de CMD EXTINCTION.');return true;}
  if(id.startsWith(PREFIX+'restart:')&&i.isButton()){
-  await i.deferReply({ephemeral:true});
   const db=await loadDb(), s=servers(db,i.guildId).find(s=>String(s.id)===id.slice((PREFIX+'restart:').length));
   if(!s||!panel.configured(s)){await i.editReply('Serveur non lié ou redémarrage non configuré.');return true;}
   for(const [key,c] of confirmations)if(c.expires<Date.now())confirmations.delete(key);
@@ -249,7 +251,6 @@ async function handle(i,{client,loadDb}){
  }
  if(i.isButton()&&(id.startsWith(PREFIX+'confirm:')||id.startsWith(PREFIX+'cancel:'))){
   const nonce=id.split(':').pop(),c=confirmations.get(nonce);
-  await i.deferUpdate();
   if(!c||c.user!==i.user.id||c.guild!==i.guildId||c.expires<Date.now()){await i.editReply({content:'Confirmation expirée ou non autorisée. Ouvre une nouvelle confirmation.',components:[]});return true;}
   confirmations.delete(nonce);
   if(id.startsWith(PREFIX+'cancel:')){await i.editReply({content:'Redémarrage annulé.',components:[]});return true;}
