@@ -22,6 +22,15 @@ function empty(status){
 }
 function validCoordinates(m,x,z){return Number.isSafeInteger(x)&&Number.isSafeInteger(z)&&x>=m.xMin+1&&x<=m.xMax-1&&z>=m.yMin+1&&z<=m.yMax-1;}
 function validBatch(db,s,b){
+ if(b.staffCatalogTrial){
+   const m=validServer(db,s.guildId,s);
+   if(!b.staffGroundTest||b.guildId!==s.guildId||b.serverId!==s.id||b.testMapId!==m.id||b.missionPath!==s.restartMissionPath||b.bootSeconds!==s.restartBootSeconds||!Array.isArray(b.orderIds)||!b.orderIds.length||b.orderIds.length>20||new Set(b.orderIds).size!==b.orderIds.length)return false;
+   const rows=b.orderIds.map(id=>(db.deliveries||[]).find(d=>d.id===id&&d.guildId===s.guildId&&d.serverId===s.id)),first=rows[0];
+   if(!first||!first.userId||!validCoordinates(m,first.x,first.z)||first.x>=m.xMax-4||first.z>=m.yMax-4||b.ceOrder?.id!==first.id||b.ceOrder.x!==first.x||b.ceOrder.z!==first.z)return false;
+   if(rows.some(d=>!d||d.staffShop!==true||d.price!==0||d.staffCatalogTrial!==true||d.staffTestPending!==true||d.userId!==first.userId||d.x!==first.x||d.z!==first.z||(rows.length>1&&(!first.cartId||d.cartId!==first.cartId))||!Array.isArray(d.items)))return false;
+   if(JSON.stringify(b.ceOrder.items)!==JSON.stringify(rows.flatMap(d=>d.items)))return false;
+   try{require('./ce-shop-ground.js').build(b.ceOrder);return true;}catch{return false;}
+ }
  if(b.shopLockTrial){const m=validServer(db,s.guildId,s),d=(db.deliveries||[]).find(d=>d.id===b.orderIds?.[0]&&d.guildId===s.guildId&&d.serverId===s.id);return !!(d&&d.staffTestPending&&b.staffGroundTest&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds.length===1&&b.ceOrder?.id===d.id&&b.ceOrder.x===d.x&&b.ceOrder.z===d.z&&validCoordinates(m,d.x,d.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(d.items)&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock'&&Number.isSafeInteger(d.items[0].quantity)&&d.items[0].quantity>=1&&d.items[0].quantity<=100);}
 
  if(isTreasure(b)){const m=validServer(db,s.guildId,s);return b.staffGroundTest===true&&b.guildId===s.guildId&&b.serverId===s.id&&b.testMapId===m.id&&b.missionPath===s.restartMissionPath&&b.bootSeconds===s.restartBootSeconds&&b.orderIds?.length===1&&b.ceOrder?.id===b.orderIds[0]&&validCoordinates(m,b.ceOrder.x,b.ceOrder.z)&&JSON.stringify(b.ceOrder.items)===JSON.stringify(treasureItems)&&JSON.stringify(b.ceOrder.treasureLoot)===JSON.stringify(treasureLoot);}
@@ -65,5 +74,28 @@ function confirm(db,g,s,batchId,actor,{fullPass=false,locks=false}={}){
  Object.assign(d,{status:'delivered',reviewedAt:b.testConfirmedAt,reviewedBy:actor,reviewNote:locks?'Les 10 cadenas digitaux physiquement retrouvés après le test au sol.':fullPass?'Tous les objets du pass physiquement retrouvés par le staff après le test au sol.':'Bandage physiquement retrouvé par le staff après le test au sol.'});
  return b;
 }
-async function queueShopTrial(db,s){const g=s.guildId;if(model.active(db,s))return null;const d=(db.deliveries||[]).find(d=>d.guildId===g&&d.serverId===s.id&&d.status==='staff_test_pending'&&d.staffTestPending&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock');if(!d)return null;const m=validServer(db,g,s);if(!empty(await require('../dashboard/lib/panel-api.cjs').status(db,s)))return null;if((await missingClasses(db,s,['DigitalCodeLock'])).length)throw Error('DigitalCodeLock absent ou FTP indisponible');const b={id:crypto.randomUUID(),guildId:g,serverId:s.id,actorId:d.userId,status:'requested',staffGroundTest:true,shopLockTrial:true,testMapId:m.id,orderIds:[d.id],missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:d.id,x:d.x,z:d.z,items:d.items},createdAt:new Date().toISOString()};if(!validBatch(db,s,b))throw Error('Commande test invalide');(db.restartBatches||=[]).push(b);model.updateOrder(db,d.id,g,{status:'restart_reserved',restartBatchId:b.id});return b;}
-module.exports={queueShopTrial,TEST_CLASS,validServer,validCoordinates,validBatch,empty,queue,confirm,missingClasses};
+async function queueShopTrial(db,s){const g=s.guildId;if(model.active(db,s))return null;const d=(db.deliveries||[]).find(d=>d.guildId===g&&d.serverId===s.id&&d.status==='staff_test_pending'&&d.staffTestPending&&!d.staffCatalogTrial&&d.items?.length===1&&d.items[0].className==='DigitalCodeLock');if(!d)return null;const m=validServer(db,g,s);if(!empty(await require('../dashboard/lib/panel-api.cjs').status(db,s)))return null;if((await missingClasses(db,s,['DigitalCodeLock'])).length)throw Error('DigitalCodeLock absent ou FTP indisponible');const b={id:crypto.randomUUID(),guildId:g,serverId:s.id,actorId:d.userId,status:'requested',staffGroundTest:true,shopLockTrial:true,testMapId:m.id,orderIds:[d.id],missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:d.id,x:d.x,z:d.z,items:d.items},createdAt:new Date().toISOString()};if(!validBatch(db,s,b))throw Error('Commande test invalide');(db.restartBatches||=[]).push(b);model.updateOrder(db,d.id,g,{status:'restart_reserved',restartBatchId:b.id});return b;}
+async function queueStaffCatalogTrial(db,s,{panelStatus,checkClasses}={}){
+ if(model.active(db,s))return null;
+ const g=s.guildId,rows=(db.deliveries||[]).filter(d=>d.guildId===g&&d.serverId===s.id&&d.status==='staff_test_pending'&&d.staffShop===true&&d.price===0&&d.staffTestPending===true&&d.staffCatalogTrial===true);
+ if(!rows.length)return null;
+ const m=validServer(db,g,s);
+ if(!empty(await (panelStatus||require('../dashboard/lib/panel-api.cjs').status)(db,s)))return null;
+ // Check every distinct class once on this exact mission. Missing classes stay pending.
+ const missing=new Set(await (checkClasses||missingClasses)(db,s,[...new Set(rows.flatMap(d=>(d.items||[]).map(i=>i.className)))]));
+ for(const d of rows){
+   const group=rows.filter(r=>r.id===d.id||(d.cartId&&r.cartId===d.cartId&&r.userId===d.userId&&r.x===d.x&&r.z===d.z));
+   const selected=[];let total=0;
+   for(const r of group){
+     if(!Array.isArray(r.items)||!r.items.length||r.items.some(i=>missing.has(i.className)||!/^[A-Za-z0-9_]{1,100}$/.test(i.className)||!Number.isSafeInteger(i.quantity)||i.quantity<1))continue;
+     const count=r.items.reduce((sum,i)=>sum+i.quantity,0);if(total+count>100||selected.length>=20)continue;
+     selected.push(r);total+=count;
+   }
+   if(!selected.length)continue;
+   const first=selected[0],b={id:crypto.randomUUID(),guildId:g,serverId:s.id,actorId:first.userId,status:'requested',staffGroundTest:true,staffCatalogTrial:true,testMapId:m.id,orderIds:selected.map(r=>r.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,ceOrder:{id:first.id,x:first.x,z:first.z,items:selected.flatMap(r=>r.items)},createdAt:new Date().toISOString()};
+   if(!validBatch(db,s,b))continue;
+   (db.restartBatches||=[]).push(b);for(const r of selected)model.updateOrder(db,r.id,g,{status:'restart_reserved',restartBatchId:b.id});return b;
+ }
+ return null;
+}
+module.exports={queueStaffCatalogTrial,queueShopTrial,TEST_CLASS,validServer,validCoordinates,validBatch,empty,queue,confirm,missingClasses};

@@ -22,7 +22,7 @@ function checkout(db,{guildId:g,userId:u,roles=[],staff=false,itemId,quantity,ex
  if(!item||!scope.itemAllowed(db,g,item))fail('Article ou carte non disponible sur ce Discord.',404);
  if(!Number.isSafeInteger(item.price)||item.price<0)fail('Prix de cet article invalide.');
  const staffTrial=staff&&role&&item.className==='DigitalCodeLock'&&!item.cmdVehicle&&item.game==='dayz_ps'&&scope.mapKey(item.map)==='sakhal'&&!item.hidden&&item.enabled!==false;
- const current=catalog.effective(db,g,item);if(!current.available&&!staffTrial)fail(current.reason||'Article indisponible.',409);
+ const current=staff?catalog.staffEffective(db,g,item):catalog.effective(db,g,item);if(!current.available&&!staffTrial)fail(current.reason||'Article indisponible.',409);
  const server=[...(db.guilds?.[g]?.servers||[]).filter(s=>!s.guildId||s.guildId===g).map(s=>({...s,guildId:g})),...(db.connectedServers||[]).filter(s=>s.guildId===g)].filter(s=>s.id===item.serverId).at(-1);
  if(!server||server.enabled===false||server.shopEnabled===false||scope.game(item)!==scope.game(server)||scope.mapKey(item.map)!==scope.mapKey(server.map)||!scope.allowedServer(db,g,server))fail('Ce serveur ou cette carte n’est pas disponible.',409);
  const calibratedMap=restart.map(db,server);if(!calibratedMap||calibratedMap.worldCoordinates!==true||scope.mapKey(calibratedMap.name)!==scope.mapKey(server.map))fail('La carte de livraison ne correspond pas au serveur. Aucun débit.',409);
@@ -38,7 +38,12 @@ function checkout(db,{guildId:g,userId:u,roles=[],staff=false,itemId,quantity,ex
    chosen=x===null?positions.latest(db,g,server,u):{x,z};
    prepared=vehicles.prepare(db,server,ordered,chosen,id);
  }else if(!item.cmdVehicle&&item.deliveryMode==='dayz_restart'){
-   if(current.trial||(staffTrial&&!current.available)){const m=restart.map(db,server);if(!m||!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||x<=m.xMin||x>=m.xMax||z<=m.yMin||z>=m.yMax)fail('Choisis un point valide sur Sakhal.');chosen={x,z,y:null};prepared={serverId:server.id,items:require('./shop-items.cjs').items(ordered),deliveryMode:'dayz_restart',status:'staff_test_pending',staffTestPending:true,trialPaymentDeferred:!staff};}else{chosen=positions.choose(db,g,server,u,{x,y,z});prepared=restart.prepare(db,server,ordered,chosen);}
+   if(current.staffCatalogTrial){
+     const m=restart.map(db,server),p=x===null?positions.latest(db,g,server,u):{x,z};
+     if(!m||!Number.isSafeInteger(Math.round(p.x))||!Number.isSafeInteger(Math.round(p.z))||p.x<=m.xMin||p.x>=m.xMax-4||p.z<=m.yMin||p.z>=m.yMax-4)fail('Choisis un point de livraison valide, éloigné du bord de la carte.');
+     chosen={...p,x:Math.round(p.x),z:Math.round(p.z),y:null};
+     prepared={serverId:server.id,items:require('./shop-items.cjs').items(ordered),deliveryMode:'dayz_restart',status:'staff_test_pending',staffTestPending:true,staffCatalogTrial:true};
+   }else if(current.trial||(staffTrial&&!current.available)){const m=restart.map(db,server);if(!m||!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||x<=m.xMin||x>=m.xMax||z<=m.yMin||z>=m.yMax)fail('Choisis un point valide sur Sakhal.');chosen={x,z,y:null};prepared={serverId:server.id,items:require('./shop-items.cjs').items(ordered),deliveryMode:'dayz_restart',status:'staff_test_pending',staffTestPending:true,trialPaymentDeferred:!staff};}else{chosen=positions.choose(db,g,server,u,{x,y,z});prepared=restart.prepare(db,server,ordered,chosen);}
  }else fail('Mode de livraison non pris en charge par le shop DayZ.');
  const account=(db.bank?.accounts||[]).find(a=>a.guildId===g&&a.userId===u);
  if(!staff&&ordered.price>0&&(!account||!Number.isSafeInteger(account.bank)||account.bank<ordered.price))fail('Solde banque insuffisant.',409);

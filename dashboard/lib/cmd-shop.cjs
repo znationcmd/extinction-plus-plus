@@ -57,12 +57,30 @@ function sync(db,g,servers){
  return {changed,added,total,ready:active};
 }
 function trial(db,g,s,item){return !!(s&&s.guildId===g&&s.enabled!==false&&s.shopEnabled!==false&&scope.allowedServer(db,g,s)&&s.game==='dayz_ps'&&scope.mapKey(s.map)==='sakhal'&&item.serverId===s.id&&scope.mapKey(item.map)==='sakhal'&&item.className==='DigitalCodeLock'&&!item.hidden&&!item.cmdVehicle&&restart.map(db,s)?.worldCoordinates===true);}
+function serverFor(db,g,item){return [...(db.guilds?.[g]?.servers||[]).filter(x=>!x.guildId||x.guildId===g).map(x=>({...x,guildId:g})),...(db.connectedServers||[]).filter(s=>s.guildId===g)].filter(s=>s.id===item.serverId).at(-1);}
 function effective(db,g,item){
- const s=[...(db.guilds?.[g]?.servers||[]).map(x=>({...x,guildId:g})),...(db.connectedServers||[]).filter(s=>s.guildId===g)].filter(s=>s.id===item.serverId).at(-1);
+ const s=serverFor(db,g,item);
  const status=ready(db,g,s,item);
  if(!status.ok&&trial(db,g,s,item))return {available:true,reason:'Test livraison Sakhal — paiement différé après confirmation',trial:true};
  return {available:status.ok&&item.enabled!==false&&!item.hidden,reason:item.hidden?'Masqué':status.ok&&item.enabled===false?'Désactivé par le staff':status.reason};
 }
+// Staff can reserve an actual catalogue item for a bounded, server-empty
+// CE test, without pretending its spawn or price was validated for players.
+function staffEffective(db,g,item){
+ const normal=effective(db,g,item),s=serverFor(db,g,item);
+ if(!item.cmdCatalog)return normal;
+ if(item.hidden||(item.enabled===false&&item.cmdCatalogReady!==false))return {available:false,reason:item.hidden?'Masqué':'Désactivé par le staff'};
+ if(!s||s.guildId!==g||s.enabled===false||s.shopEnabled===false||!scope.allowedServer(db,g,s)||scope.game(item)!==scope.game(s)||scope.mapKey(item.map)!==scope.mapKey(s.map))return normal;
+ if(normal.available&&!normal.trial)return normal;
+ const noPriceGate=ready(db,g,s,{...item,cmdPricePending:false});
+ if(noPriceGate.ok)return {available:true,reason:noPriceGate.reason};
+ if(item.cmdVehicle||item.deliveryMode!=='dayz_restart'||!item.className)return normal;
+ const target=require('./dayz-positions.cjs').target(s),m=restart.map(db,s),size=target?.key==='sakhal'?15360:target?.key==='nasdara'?16384:null;
+ if(s.game!=='dayz_ps'||!size||!m||m.cmdDzMap!==target.key||scope.mapKey(m.name)!==scope.mapKey(s.map)||m.public!==true||m.worldCoordinates!==true||m.xMin!==0||m.yMin!==0||m.xMax!==size||m.yMax!==size)return normal;
+ if(!/^\/[A-Za-z0-9_./-]{1,220}$/.test(s.restartMissionPath||'')||s.restartMissionPath.includes('..')||s.restartMissionPath.split('/').at(-1).toLowerCase()!=='dayzoffline.'+target.key||!Number.isInteger(s.restartBootSeconds)||s.restartBootSeconds<120||s.restartBootSeconds>3600)return normal;
+ try{if(contents.items(item).some(i=>!/^[A-Za-z0-9_]{1,100}$/.test(i.className)))return normal;}catch{return normal;}
+ return {available:true,staffCatalogTrial:true,reason:'Commande test staff à 0 € — vérification des classes au prochain redémarrage du bot, serveur vide'};
+}
 function maxQuantity(item){if(item.cmdVehicle)return 1;const total=contents.items(item).reduce((n,i)=>n+i.quantity,0);return Math.floor(100/total);}
 function withQuantity(item,quantity){if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100)throw Error('Quantité entière de 1 à 100 requise.');if(quantity!==1&&(!item.cmdCatalog||item.cmdVehicle||item.deliveryMode!=='dayz_restart'))throw Error('Quantité multiple réservée aux articles DayZ du catalogue.');if(quantity===1)return {...item,orderQuantity:1,unitPrice:item.price};if(quantity>maxQuantity(item))throw Error('Quantité maximale : '+maxQuantity(item)+' lot(s) pour cet article.');const items=contents.items(item).map(i=>({...i,quantity:i.quantity*quantity}));const price=item.price*quantity;if(!Number.isSafeInteger(price)||price<0)throw Error('Prix total invalide.');return {...item,price,orderQuantity:quantity,unitPrice:item.price,quantity:items[0].quantity,...(item.kitItems?{kitItems:JSON.stringify(items)}:{})};}
-module.exports={trial,maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,ready,imageUrl,sourceUrl};
+module.exports={trial,maxQuantity,withQuantity,source,categories,formatPrice,mapName,rowsFor,sync,effective,staffEffective,ready,imageUrl,sourceUrl};

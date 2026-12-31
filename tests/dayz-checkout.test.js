@@ -81,3 +81,44 @@ test('validated CE ground basket groups multiple object lines in the same CE bat
  assert.deepEqual(b.orderIds,r.orders.map(o=>o.id));assert.equal(b.ceOrder.items.length,2);
  assert.equal(require('../shared/ce-shop-ground.js').build(b.ceOrder).count,4);
 });
+
+function staffTrialFixture(){
+ const f=basketFixture({cmd:true});
+ Object.assign(f.s,{restartShopEnabled:false,restartValidated:false,restartCEValidated:false,restartMissionPath:'/mission/dayzoffline.sakhal',restartClasses:[]});
+ Object.assign(f.db.maps[0],{cmdDzMap:'sakhal',public:true,xMax:15360,yMax:15360});
+ for(const i of [f.item,f.second])Object.assign(i,{enabled:false,cmdCatalogReady:false});
+ const cart={...f.cart,staff:true,roles:[role],lines:f.cart.lines.map(l=>({...l,expectedTotal:0})),expectedTotal:0};
+ return {...f,cart};
+}
+test('unvalidated catalogue stays closed to players, but authorized staff can reserve a zero euro test basket',()=>{
+ const f=staffTrialFixture();
+ for(const i of [f.item,f.second]){assert.equal(cat.effective(f.db,g,i).available,false);assert.equal(cat.staffEffective(f.db,g,i).staffCatalogTrial,true);}
+ assert.throws(()=>engine.checkoutCart(f.db,{...f.cart,roles:[]}),/rôles/);
+ const earlier=structuredClone(f.db.bank),r=engine.checkoutCart(f.db,f.cart);
+ assert.equal(r.price,0);assert.equal(r.orders.length,2);
+ assert.ok(r.orders.every(o=>o.status==='staff_test_pending'));
+ assert.ok(f.db.deliveries.every(d=>d.staffCatalogTrial&&d.staffShop&&d.price===0));
+ assert.deepEqual(f.db.bank,earlier);assert.equal(f.db.economy,undefined);
+ assert.equal(f.s.restartValidated,false);assert.equal(f.s.restartClasses.length,0);
+ assert.equal(engine.checkoutCart(f.db,f.cart).alreadyRecorded,true);
+});
+test('staff catalogue trial preserves scope, explicit disable and vehicle validation',()=>{
+ const f=staffTrialFixture();
+ assert.equal(cat.staffEffective(f.db,g,{...f.item,cmdCatalogReady:true}).available,false);
+ assert.equal(cat.staffEffective(f.db,g,{...f.item,hidden:true}).available,false);
+ assert.equal(cat.staffEffective(f.db,g,{...f.item,serverId:'other'}).available,false);
+ const vehicle=cat.rowsFor(g,f.s).find(i=>i.cmdVehicle);
+ assert.equal(cat.staffEffective(f.db,g,vehicle).available,false);
+});
+test('staff trial group requires empty server, mission classes and exact cart coordinates',async()=>{
+ const f=staffTrialFixture(),r=engine.checkoutCart(f.db,f.cart),ground=require('../shared/cmd-shop-ground-test.cjs');
+ const review=require('../dashboard/lib/delivery-review.cjs');
+ assert.throws(()=>review.review(f.db,g,r.orders[0].id,'delivered','test premature',u),/fin du cycle/);
+ assert.equal(await ground.queueStaffCatalogTrial(f.db,f.s,{panelStatus:async()=>({status:'started',players:1}),checkClasses:async()=>[]}),null);
+ assert.equal(await ground.queueStaffCatalogTrial(f.db,f.s,{panelStatus:async()=>({status:'started',players:0}),checkClasses:async(d,s,c)=>c}),null);
+ const b=await ground.queueStaffCatalogTrial(f.db,f.s,{panelStatus:async()=>({status:'started',players:0}),checkClasses:async()=>[]});
+ assert.deepEqual(b.orderIds,r.orders.map(o=>o.id));assert.equal(ground.validBatch(f.db,f.s,b),true);
+ assert.equal(require('../shared/ce-shop-ground.js').build(b.ceOrder).count,4);
+ assert.equal(ground.validBatch(f.db,f.s,{...b,ceOrder:{...b.ceOrder,x:999}}),false);
+ assert.equal(f.s.restartValidated,false);
+});
