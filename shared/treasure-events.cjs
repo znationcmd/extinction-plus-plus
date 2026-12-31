@@ -22,7 +22,7 @@ function ensure(db,now=Date.now(),owner=process.env.GUILD_ID){
  }
  return changed;
 }
-function mode(e,now=Date.now()){if(e.status==='found')return 'found';if(e.status==='expired'||e.status==='active'&&Number.isFinite(Date.parse(e.expiresAt))&&Date.parse(e.expiresAt)<=now)return 'expired';if(e.status==='active'&&(e.spawnVerified===true||e.cycleConfirmed===true)&&Number.isFinite(Date.parse(e.expiresAt)))return 'countdown';if(e.status==='awaiting_verification')return 'waiting';return null;}
+function mode(e,now=Date.now()){if(e.status==='found')return 'found';if(e.status==='expired'||e.status==='active'&&Number.isFinite(Date.parse(e.expiresAt))&&Date.parse(e.expiresAt)<=now)return 'expired';if(e.status==='active'&&e.spawnVerified===true&&Number.isFinite(Date.parse(e.expiresAt)))return 'countdown';if(e.status==='active'&&e.spawnVerified!==true)return 'waiting';if(e.status==='awaiting_verification')return 'waiting';return null;}
 function hint(db,e,now=Date.now()){
  if(mode(e,now)!=='countdown')return null;const elapsed=now-Date.parse(e.openedAt);if(!Number.isFinite(elapsed)||elapsed<HINT_MS)return null;
  const s=serverFor(db,e),world=require('./cmd-shop-calibration.cjs').WORLDS[position.target(s||{})?.key];if(!world||![e.position?.x,e.position?.z].every(v=>Number.isFinite(v)&&v>0&&v<world.size))return null;
