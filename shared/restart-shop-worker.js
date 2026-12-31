@@ -12,6 +12,42 @@ const scope=require('../dashboard/lib/dayz-scope.cjs');
 const cryptoEvent=require('./restart-events.cjs');
 const companions=require('./treasure-shop-companions.cjs');
 const companionAttempt=new Map();
+// Notify buyers only of verified workflow states. A completed restart is NOT proof
+// that the objects appeared in game, so never call restart_spawn_unverified "livré".
+const DM_STATES={
+ restart_queued:'📦 Commande enregistrée. Livraison en attente du prochain cycle de redémarrage.',
+ restart_reserved:'⏳ Commande réservée pour le prochain redémarrage DayZ.',
+ restart_spawn_unverified:'🔎 Redémarrage terminé. Apparition des objets à vérifier en jeu avant confirmation de livraison.',
+ restart_uncertain:'⚠️ Livraison non confirmée. Ta commande reste enregistrée et le staff doit la vérifier.',
+ vehicle_active:'🚗 Installation du véhicule enregistrée après vérification des fichiers serveur.',
+ vehicle_uncertain:'⚠️ Installation du véhicule à vérifier par le staff.',
+ delivered:'✅ Livraison confirmée.',
+ completed:'✅ Livraison confirmée.'
+};
+async function notifyBuyers(db,saveDb){
+ const token=process.env.DISCORD_TOKEN||process.env.BOT_TOKEN;
+ if(!token)return;
+ let changes=0;
+ for(const d of db.deliveries||[]){
+  const state=String(d.status||'');
+  const user=String(d.userId||'');
+  if(!DM_STATES[state]||!/^\\d{17,20}$/.test(user)||d.discordDmLastStatus===state)continue;
+  // Do not announce a delivery for an internal staff test.
+  if(d.staffGroundTest||d.staffTestPending)continue;
+  try{
+   const headers={Authorization:'Bot '+token,'Content-Type':'application/json'};
+   const dm=await fetch('https://discord.com/api/v10/users/@me/channels',{method:'POST',headers,body:JSON.stringify({recipient_id:user}),signal:AbortSignal.timeout(6000)});
+   if(!dm.ok)throw Error('DM channel HTTP '+dm.status);
+   const channel=await dm.json();
+   const message='**EXTINCTION++ RSS — Suivi de commande**\\nCommande : \\x60'+String(d.id||'').slice(0,100)+'\\x60\\n'+DM_STATES[state];
+   const sent=await fetch('https://discord.com/api/v10/channels/'+channel.id+'/messages',{method:'POST',headers,body:JSON.stringify({content:message,allowed_mentions:{parse:[]}}),signal:AbortSignal.timeout(6000)});
+   if(!sent.ok)throw Error('DM send HTTP '+sent.status);
+   d.discordDmLastStatus=state;changes++;
+  }catch(e){console.warn('SHOP BUYER DM FAILED order='+String(d.id).slice(0,60)+' '+String(e.message).slice(0,90));}
+  if(changes>=15)break;
+ }
+ if(changes)await saveDb(db);
+}
 function findServer(db,g,id){return scope.servers(db,g).find(s=>s.id===id)||servers.findServer(db,g,id);}
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
@@ -144,6 +180,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
    }
   }catch(e){console.error('RSS restart delivery failure',JSON.stringify({batchId:b.id,serverId:b.serverId,phase:b.status,reason:String(e?.message||'Unknown error').replace(/(?:https?:\/\/|ftp:\/\/)[^\s]+/gi,'[redacted]').slice(0,240)}));if(b.status==='requested'){b.status='rejected';b.error=b.vehicleOps?'Préparation véhicule refusée avant toute action du serveur. Vérifie la classe, l’événement CE et (pour un test) le serveur vide.':'Préparation refusée avant toute action du serveur. Vérifie la configuration et le fichier dédié vide puis relance Redémarrer.';if(b.vehicleOps)vehicleOutcome(db,b,'rejected',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:companions.rejectedStatus(b,orderId)||((b.shopLockTrial||b.staffCatalogTrial)?'staff_test_pending':b.staffGroundTest?'cancelled':'restart_queued')});await saveDb(db);continue;}b.status='uncertain';b.error=b.vehicleOps?'Cycle véhicule interrompu : vérifier events.xml et cfgeventspawns.xml, ne pas recréer le véhicule.':'Cycle interrompu ou fichiers non confirmés. Vérifie le panel et le fichier extinction-shop-orders.json avant toute reprise.';if(b.vehicleOps)vehicleOutcome(db,b,'uncertain',now);else for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_uncertain'});await saveDb(db);}
  }
+  try{await notifyBuyers(await loadDb(),saveDb);}catch(e){console.warn('SHOP BUYER DM POLL '+String(e.message).slice(0,100));}
 }
 async function powerUnlocked({db,server,action,actorId,saveDb,fetcher,status=panel.status,queueTrial=groundTest.queueStaffCatalogTrial,begin=model.begin}){
  const s={...server},active=model.active(db,s);if(active){if(action==='restart'&&active.staffTreasureTest&&active.status==='requested'&&!active.cePlan){const attached=await companions.attach(db,s,active);if(attached.length)await saveDb(db);return 'Redémarrage événementiel déjà programmé : commandes compatibles intégrées au même cycle, préavis de sécurité conservé.';}throw new Error('Lot de livraison actif : attendre la fin ou traiter sa reprise avant toute action du panel.');}
