@@ -65,6 +65,22 @@ async function poll(db,{saveDb,now=Date.now(),status,findServer,queueTrial=groun
   if(!s||s.id!==first.serverId){report(key,'server_missing',now);continue;}
   if(!enabled(s,owner)||!scope.allowedServer(db,s.guildId,s)){report(key,'disabled_or_outside_scope',now);continue;}
   const active=model.active(db,s),mergeEvent=Boolean(active?.staffTreasureTest&&active.status==='requested'&&!active.startedObservedAt);if(active&&!mergeEvent){report(key,'blocked_by_batch='+active.status,now);continue;}
+  // A manual STOP (not a one-click restart) provides a safe CE write window.
+  // Queue immediately while stopped; the worker writes and starts the server.
+  // Never write during a running/restarting server.
+  if(!active && s.restartShopEnabled && orders.some(d=>d.status==='restart_queued')){
+   let stoppedInfo;try{stoppedInfo=await status(db,s);}catch{}
+   if(stoppedInfo && ['stopped','offline'].includes(String(stoppedInfo.status||'').toLowerCase()) && (!stoppedInfo.source||stoppedInfo.source==='nitrado')){
+    try{
+     const batch=begin(db,s,'nitrado_manual_stop');
+     if(batch){
+      console.info('SHOP MANUAL STOP DELIVERY QUEUED '+String(s.id)+' '+batch.id);
+      await saveDb(db);
+      return batch;
+     }
+    }catch(e){console.warn('SHOP MANUAL STOP PREPARATION BLOCKED '+String(e.message).slice(0,160));}
+   }
+  }
   const oldestOrderAt=Math.min(...orders.map(d=>Date.parse(d.createdAt)).filter(Number.isFinite));
   if(!Number.isFinite(oldestOrderAt))continue;
   let info;try{info=await status(db,s);info={...info,status:String(info.status||'').trim().toLowerCase()};}catch(e){report(key,'panel_unavailable',now);continue;}
