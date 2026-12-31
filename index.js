@@ -257,6 +257,7 @@ client.on('messageCreate',message=>require('./shared/rss-quest-dm.cjs').message(
 client.on('messageCreate',message=>require('./shared/treasure-claims.cjs').message(message,{loadDb,saveDb}).catch(e=>console.warn('RSS treasure claim',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/dayz-entertainment').message(message).catch(e=>console.warn('RSS riddle answer',e.code||e.name)));
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
+client.on('raw',packet=>{if(packet?.t==='INTERACTION_CREATE'){const d=packet.d||{};console.info('RSS GATEWAY INTERACTION '+JSON.stringify({type:d.type,applicationId:d.application_id,customId:String(d.data?.custom_id||'').slice(0,100),channelId:d.channel_id,guildId:d.guild_id}));}});
 client.on('interactionCreate', async interaction => {
   try {
     if(interaction.isButton()&&interaction.channelId==='1508416117788639272')console.info('DAYZ BUTTON ROUTE '+JSON.stringify({customId:String(interaction.customId||'').slice(0,100),applicationId:interaction.applicationId,botId:client.user?.id,channelId:interaction.channelId,guildId:interaction.guildId}));
