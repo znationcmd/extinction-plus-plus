@@ -33,7 +33,7 @@ async function deliveryNotices({client,loadDb,saveDb}){
  for(const d of db.deliveries||[]){if(!d.guildId||!labels[d.status]||!/^\d{15,22}$/.test(d.userId||''))continue;
  const g=d.guildId;const s=locate(db,{guildId:g,id:d.serverId});if(!s)continue;const own=g===gid&&require('./cmd-dayz-positions.cjs').target(s);const channelId=s.customFeeds?s.deliveryChannelId:own?'1397926430842818682':null;const dm=s.customFeeds?s.deliveryDm===true:Boolean(own);if(!channelId&&!dm)continue;
  if(d.rssNoticeStatus===d.status)continue;
- const content='📦 '+labels[d.status]+'\nServeur : '+s.name+'\nCommande : '+d.id+'\nArticles : '+(d.items||[]).map(i=>i.quantity+' × '+i.className).join(', ').slice(0,1000)+(d.itemName?' '+d.itemName:'');
+ const content='📦 '+labels[d.status]+'\nServeur : '+s.name+'\nCommande : '+d.id+'\nArticles : '+(d.items||[]).map(i=>i.quantity+' × '+i.className).join(', ').slice(0,1000)+(d.itemName?' '+d.itemName:'')+(d.persistencePolicy==='ce_retired_96h'&&Number.isFinite(Date.parse(d.pickupWindowUntil))?'\nProtection CE configurée (96 h) ; retrait prévu avant <t:'+Math.floor(Date.parse(d.pickupWindowUntil)/1000)+':F>. Présence en jeu à vérifier.':'');
  const key=live.digest(d.id+':'+d.status+':'+(d.reviewedAt||d.restartCompletedAt||''));
  for(const a of [...(dm?[{recipientUserId:d.userId,content}]:[]),...(channelId?[{channelId,adminOnly:true,content:content+'\nMembre : <@'+d.userId+'>'}]:[])]){const id=live.digest(key+':'+(a.recipientUserId?'dm':'staff'));if(!db.liveAlerts.some(x=>x.id===id))db.liveAlerts.push({...a,id,guildId:g,serverId:d.serverId,createdAt:new Date().toISOString()});}
  d.rssNoticeStatus=d.status;changed=true;

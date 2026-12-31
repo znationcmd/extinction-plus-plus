@@ -34,3 +34,5 @@ test('ARK ground delivery rejects absent adapters and transfers restart mode and
 });
 
 test('preflight failure releases reservations before any server action',async()=>{const {db,s}=fixture();order(db,s);const b=model.begin(db,s,'admin');let powers=0;await worker.tick({loadDb:async()=>db,saveDb:async()=>{},status:async()=>({status:'started'}),write:async()=>{throw Error('missing configuration')},power:async()=>powers++});assert.equal(powers,0);assert.equal(b.status,'rejected');assert.equal(db.deliveries[0].status,'restart_queued');assert.equal(model.active(db,s),undefined);});
+
+test('validated CE uses the requested X, Y, Z persistence-aware delivery even with explicit altitude',()=>{const {db,s}=fixture();s.restartCEValidated=true;const d=order(db,s);const b=model.begin(db,s,'admin');assert.equal(b.ceOrder.x,d.x);assert.equal(b.ceOrder.z,d.z);assert.equal(b.ceOrder.y,d.y);assert.deepEqual(JSON.parse(b.payload).Objects,[]);});

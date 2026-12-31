@@ -61,7 +61,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
     if(b.vehicleOps){checkVehicleBatch(db,s,b);if(b.vehicleOps.some(op=>op.staffVehicleTest)&&!groundTest.empty(statusInfo))throw Error('Test véhicule : serveur vide requis.');b.cePlan=await (deps.planVehicles||ce.planVehicles)(db,s,b.vehicleOps);await saveDb(db);}else if(b.ceOrder){if(b.staffGroundTest){if(!groundTest.validBatch(db,s,b)||!groundTest.empty(statusInfo))throw Error('Test staff non conforme ou joueurs connectés.');}else if(s.restartCEValidated!==true)throw Error('CE delivery not validated');b.cePlan=await (deps.planCE||ce.plan)(db,s,b.ceOrder);await saveDb(db);}else await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
     if(b.externalRestart||b.staffGroundTest){const current=await (deps.status||panel.status)(db,s);if(b.externalRestart?(!running(current.status)||!groundTest.empty(current)):!groundTest.empty(current))continue;}
     if(running(status)){b.status='sending_stop';b.changedAt=now;await saveDb(db);await (deps.power||panel.power)(db,s,'stop');}
-    b.status='waiting_stop';b.changedAt=now;await saveDb(db);
+    b.status='waiting_stop';b.changedAt=now;await saveDb(db);if(b.cePlan?.persistenceMode==='retire_96h')console.info('SHOP PERSISTENCE PLAN READY batch='+b.id+' protection='+b.cePlan.protectionSeconds+' classes='+b.cePlan.protectedClasses.length);
    }else if(b.status==='waiting_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw new Error('Arrêt non confirmé.');continue;}
     b.status='writing';await saveDb(db);if(b.vehicleOps){checkVehicleBatch(db,s,b);await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else if(b.ceOrder){await (deps.applyCE||ce.apply)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status,backup:async()=>{await saveDb(db);}});}else await (deps.write||write)(db,s,b,b.payload,deps);
@@ -71,9 +71,9 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
     b.status='loading';b.startedObservedAt=now;await saveDb(db);
    }else if(b.status==='ce_cleanup_stop'){
     if(!stopped(status)){if(now-b.changedAt>900000)throw Error('CE cleanup stop not confirmed');continue;}
-    b.status='clearing';await saveDb(db);await (deps.restoreCE||ce.restore)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='ce_cleanup_start';b.changedAt=now;await saveDb(db);
+    b.status='clearing';await saveDb(db);await (deps.restoreCE||ce.restore)(db,s,b.cePlan,{status:async(d,t)=>(await (deps.status||panel.status)(d,t)).status});b.status='sending_start';await saveDb(db);await (deps.power||panel.power)(db,s,'start');b.status='ce_cleanup_start';b.changedAt=now;await saveDb(db);if(b.cePlan?.persistenceMode==='retire_96h')console.info('SHOP PERSISTENT EVENTS RETIRED batch='+b.id+' no_respawn=true');
    }else if(b.status==='ce_cleanup_start'){
-    if(!running(status)){if(now-b.changedAt>900000)throw Error('CE cleanup start not confirmed');continue;}b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
+    if(!running(status)){if(now-b.changedAt>900000)throw Error('CE cleanup start not confirmed');continue;}b.status='complete';b.completedAt=new Date(now).toISOString();const protection=b.cePlan?.persistenceMode==='retire_96h'?{persistencePolicy:'ce_retired_96h',pickupWindowUntil:new Date(now+72*3600000).toISOString(),persistenceVerified:false}:{};for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt,...protection});await saveDb(db);
    }else if(b.status==='loading'){
     if(!running(status))throw new Error('Serveur interrompu avant le nettoyage.');
     if(now-b.startedObservedAt<b.bootSeconds*1000)continue;

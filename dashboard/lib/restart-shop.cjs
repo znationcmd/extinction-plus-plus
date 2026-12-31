@@ -35,12 +35,12 @@ function begin(db,s,actorId){
  if(!queued.length)return null;
  // A pass order follows the last verified position on the same server until its batch is reserved.
  for(const d of queued.filter(d=>d.passCycle&&d.playerUid)){try{const p=require('./dayz-positions.cjs').choose(db,s.guildId,s,d.userId,{});if(p.playerUid!==d.playerUid||Date.parse(p.positionAt)<=Date.parse(d.positionAt||0))continue;const checked=prepare(db,s,{kitItems:JSON.stringify(d.items)},p);Object.assign(d,{x:checked.x,y:checked.y,z:checked.z,positionAt:p.positionAt,positionMode:p.positionMode});}catch{/* Retain the last verified reservation, never guess a spawn point. */}}
- const first=queued[0],ground=first.y==null,limit=ground?100:500;
- const eligible=ground?(first.cartId?queued.filter(d=>d.y==null&&d.cartId===first.cartId&&d.userId===first.userId&&d.x===first.x&&d.z===first.z):[first]):queued.filter(d=>d.y!=null);
+ const first=queued[0],ground=first.y==null||s.restartCEValidated===true,limit=ground?100:500;
+ const eligible=ground?(first.cartId?queued.filter(d=>d.y===first.y&&d.cartId===first.cartId&&d.userId===first.userId&&d.x===first.x&&d.z===first.z):[first]):queued.filter(d=>d.y!=null);
  const orders=[];let total=0;
  for(const d of eligible){const items=d.items||[],n=items.reduce((sum,i)=>sum+i.quantity,0);if(orders.length>=20||total+n>limit)break;prepare(db,s,{kitItems:JSON.stringify(items)},{x:d.x,y:d.y,z:d.z});orders.push(d);total+=n;}
  if(!orders.length)throw Error('Quantité de livraison non valide.');
- const ceOrder=ground?{id:orders[0].id,x:orders[0].x,z:orders[0].z,items:orders.flatMap(d=>d.items)}:null;
+ const ceOrder=ground?{id:orders[0].id,x:orders[0].x,z:orders[0].z,...(Number.isFinite(orders[0].y)?{y:orders[0].y}:{}),items:orders.flatMap(d=>d.items)}:null;
  const objects=ceOrder?[]:orders.flatMap(d=>{let n=0;return d.items.flatMap(i=>Array.from({length:i.quantity},()=>{const j=n++;return {name:i.className,pos:[d.x+(j%10)*0.35,d.y,d.z+Math.floor(j/10)*0.35],ypr:[0,0,0],scale:1,enableCEPersistency:true};}));});
  if(objects.length>500)throw new Error('500 objets maximum par lot ; réduire les commandes en attente.');
  const batch={id:crypto.randomUUID(),guildId:s.guildId,serverId:s.id,actorId,status:'requested',orderIds:orders.map(d=>d.id),missionPath:s.restartMissionPath,bootSeconds:s.restartBootSeconds,payload:JSON.stringify({Objects:objects}),...(ceOrder?{ceOrder}:{}),createdAt:new Date().toISOString()};
@@ -54,4 +54,5 @@ function prepareBridge(db,s,item,position){
  return {serverId:s.id,items,x,y,z,deliveryMode:'bridge_restart',bridgeMode:'restart_ground',status:'bridge_queued'};
 }
 module.exports={prepareBridge,validate,map,prepare,active,begin,updateOrder};
+
 
