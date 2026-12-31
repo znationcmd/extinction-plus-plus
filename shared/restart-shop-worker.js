@@ -13,14 +13,26 @@ const cryptoEvent=require('./restart-events.cjs');
 const companions=require('./treasure-shop-companions.cjs');
 const companionAttempt=new Map();
 function findServer(db,g,id){return scope.servers(db,g).find(s=>s.id===id)||servers.findServer(db,g,id);}
-// Legacy custom Object Spawner filename, retained only for compatibility exports.
 const FILE='extinction-shop-orders.json';
 const EMPTY=JSON.stringify({Objects:[]});
 const running=s=>['started','running','online'].includes(s);
 const stopped=s=>['stopped','offline'].includes(s);
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
-async function write(){throw new Error('Legacy Object Spawner disabled: use native DayZ CE delivery.');}
-
+async function write(db,s,b,payload,deps={}){
+ const ftp=await (deps.connect||files.connect)(db,s);try{
+  const cfg=JSON.parse((await files.download(ftp,b.missionPath+'/cfggameplay.json',0,1024*1024)).toString('utf8').replace(/^\uFEFF/,''));
+  if(!cfg.WorldsData?.objectSpawnersArr?.includes(FILE))throw new Error('Référence Object Spawner absente.');
+  const target=b.missionPath+'/'+FILE,before=(await files.download(ftp,target,0,1024*1024)).toString('utf8');
+  const parsed=JSON.parse(before);if(!Array.isArray(parsed.Objects)||Object.keys(parsed).some(k=>k!=='Objects'))throw new Error('Fichier dédié non reconnu.');
+  if(deps.checkOnly){if(parsed.Objects.length)throw new Error('Fichier dédié non vide avant le cycle.');return;}
+  if(parsed.Objects.length&&digest(before)!==digest(b.payload))throw new Error('Un ancien fichier de livraison doit être vérifié.');
+  await ftp.uploadFrom(Readable.from([payload]),target+'.tmp');
+  if(digest((await files.download(ftp,target+'.tmp',0,1024*1024)).toString('utf8'))!==digest(payload))throw new Error('Transfert temporaire non confirmé.');
+  // Only the dedicated file is replaced. Mission configuration and other spawners stay untouched.
+  await ftp.rename(target+'.tmp',target);
+  if(digest((await files.download(ftp,target,0,1024*1024)).toString('utf8'))!==digest(payload))throw new Error('Fichier final non confirmé.');
+ }finally{ftp.close();}
+}
 function vehicleOutcome(db,b,outcome,now){
  for(const op of b.vehicleOps||[]){
   const status=outcome==='complete'?(op.action==='install'?'vehicle_active':'vehicle_cancelled'):outcome==='rejected'?(op.action==='install'?'vehicle_queued':'vehicle_cancel_queued'):'vehicle_uncertain';
