@@ -259,6 +259,7 @@ client.on('messageCreate',message=>require('./shared/dayz-entertainment').messag
 client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(message,{client,loadDb,saveDb}).catch(e=>console.warn('RSS NEURIA message',e.code||e.name)));
 client.on('interactionCreate', async interaction => {
   try {
+    if(interaction.isButton()&&interaction.channelId==='1508416117788639272')console.info('DAYZ BUTTON ROUTE '+JSON.stringify({customId:String(interaction.customId||'').slice(0,100),applicationId:interaction.applicationId,botId:client.user?.id,channelId:interaction.channelId,guildId:interaction.guildId}));
     // Priorité aux boutons du statut DayZ : accusé de réception avant les autres traitements asynchrones.
     if(String(interaction.customId||'').startsWith('cmd-dayz-status:')) {
       if(await require('./shared/dayz-status-panel').handle(interaction,{client,loadDb}))return;
