@@ -15,13 +15,17 @@ const QUESTIONS=game=>[
  {label:'Êtes-vous d’accord pour recevoir des consignes concernant l’organisation du serveur ?',yes:true},
  {label:'Nombre d’heures jouées sur '+game},
  {label:'Pseudo en jeu'},
- {label:'Pseudo Discord'}
+ {label:'Pseudo Discord'},
+ {label:'Pourquoi souhaites-tu devenir administrateur ?',long:true},
+ {label:'Quelles sont tes motivations pour rejoindre le staff ?',long:true},
+ {label:'Que peux-tu apporter au serveur et à sa communauté ?',long:true}
 ];
 const statuses={draft:'Brouillon',queued:'En attente de transmission',submitted:'À examiner',interview:'Entretien demandé',accepted:'Acceptée',refused:'Refusée',cancelled:'Annulée'};
 const button=(id,label,style=1,disabled=false)=>({type:2,custom_id:id,label,style,disabled});
 const row=(...components)=>({type:1,components});
 const clip=(v,n)=>String(v??'').slice(0,n);
-const safeAnswer=v=>clip(String(v??'').replace(/[\\*_~`|>]/g,'\\$&'),1000)||'—';
+// Fit all eleven answers within Discord's 6,000-character embed budget.
+const safeAnswer=v=>{const escaped=String(v??'').replace(/[\\*_~`|>]/g,'\\$&');return (escaped.length>450?escaped.slice(0,449)+'…':escaped)||'—'};
 const isId=v=>/^[0-9]{15,22}$/.test(String(v||''));
 const isUuid=v=>/^[a-f0-9-]{36}$/.test(String(v||''));
 const isStaff=(i,ch)=>Boolean(i.guildId===ch.guildId && i.channelId===ch.id && (
@@ -186,9 +190,9 @@ function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
  }
 
  const panelPayload=()=>({embeds:[{color:key==='ark'?0x8e44ad:0x3892b9,title:'🛡️ RECRUTEMENT ADMINISTRATEURS — '+brand,
- description:'Tu souhaites rejoindre notre équipe ? Clique sur **Postuler administrateur** pour répondre à huit questions en privé. Réponds avec sincérité et précision. Ta candidature sera transmise uniquement au staff autorisé, qui pourra te contacter pour un entretien. Une acceptation ouvre une période de test, sans garantir une intégration définitive.',
+ description:'Tu souhaites rejoindre notre équipe ? Clique sur **Postuler administrateur** pour répondre à '+questions.length+' questions en privé. Réponds avec sincérité et précision. Ta candidature sera transmise uniquement au staff autorisé, qui pourra te contacter pour un entretien. Une acceptation ouvre une période de test, sans garantir une intégration définitive.',
  footer:{text:brand+' • Recrutement'}}],components:[row(button(base+'start','Postuler administrateur'))],allowedMentions:NONE});
- const hasPanel=m=>m?.author?.id&&m.components?.some(r=>r.components?.some(b=>b.customId===base+'start'));
+ const hasPanel=m=>m?.author?.id&&m.components?.some(r=>r.components?.some(b=>(b.customId||b.custom_id)===base+'start'));
  async function ensurePanel(client){
   await init();
   const pub=await fetchChannel(client,publicId,null,false);
@@ -204,7 +208,9 @@ function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
    if(p.message_id){try{existing=await pub.messages.fetch(p.message_id)}catch(e){if(e.code!==10008)throw e}}
    if(existing&&(!hasPanel(existing)||existing.author.id!==client.user.id))existing=null;
    if(!existing){const history=await pub.messages.fetch({limit:100});existing=history.find(m=>m.author.id===client.user.id&&hasPanel(m))}
-   if(!existing)existing=await pub.send(panelPayload());
+   const panel=panelPayload();
+   if(!existing)existing=await pub.send(panel);
+   else if(existing.embeds?.[0]?.description!==panel.embeds[0].description)await existing.edit(panel);
    await q('UPDATE cmd_recruitment_panels SET message_id=$2,lease_until=NULL WHERE game=$1',[key,existing.id]);
    console.info('CMD RECRUITMENT '+key+' PANEL OK channel='+pub.id+' message='+existing.id);
   }catch(e){await q('UPDATE cmd_recruitment_panels SET lease_until=NULL WHERE game=$1',[key]).catch(()=>{});throw e}
@@ -219,7 +225,7 @@ function createRecruitment({key,game,publicId,staffId,roleId,announceId,query}){
  }
  const staffPayload=a=>({embeds:[{color:a.status==='accepted'?0x2ecc71:a.status==='refused'?0xe74c3c:a.status==='interview'?0xf1c40f:0x5865f2,title:'📋 Candidature administrateur — '+brand,
  description:'Candidat : <@'+a.user_id+'> ('+clip(a.username,80)+')\nStatut : **'+displayStatus(a)+'**'+(a.reviewer_id?'\nDécision : <@'+a.reviewer_id+'>':'')+(a.acceptance_requested_at?'\nRôle : '+(a.role_granted_at?'✅ attribué':'⏳ en attente')+' · Annonce : '+(a.announcement_message_id?'✅ publiée':'⏳ en attente')+(a.acceptance_dm_status?' · MP : '+(a.acceptance_dm_status==='sent'?'✅ envoyé':'⚠️ bloqué'):''):''),
- fields:questions.map((v,i)=>({name:clip((i+1)+'. '+v.label,256),value:safeAnswer(a.answers?.[i])})),footer:{text:'Candidature '+a.id}}],
+ fields:questions.slice(0,Math.max(8,Math.min(questions.length,Number(a.step)||a.answers?.length||0))).map((v,i)=>({name:clip((i+1)+'. '+v.label,256),value:safeAnswer(a.answers?.[i])})),footer:{text:'Candidature '+a.id}}],
  components:!a.acceptance_requested_at&&['queued','submitted','interview'].includes(a.status)?[row(button(base+'accept:'+a.id,'Accepter',3),button(base+'refuse:'+a.id,'Refuser',4),button(base+'interview:'+a.id,'Convoquer à un entretien',1,a.status==='interview'))]:[],allowedMentions:NONE});
  async function deliver(id,client){
   const a=await one(`UPDATE cmd_recruitment_applications SET lease_until=now()+interval '2 minutes'
