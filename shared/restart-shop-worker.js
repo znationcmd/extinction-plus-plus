@@ -55,6 +55,12 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
  // Never apply this to another uncertain batch or to an already recovered one.
  const recoveryId='cmd-ground-test-670a41266f8731ba9924fc242bd2208d';
  const recover=db.restartBatches?.find(b=>b.id===recoveryId);
+ if(recover && !recover.safeStopRecovery20261231 && !global.__rssRecoveryDiagAt || recover && !recover.safeStopRecovery20261231 && now-(global.__rssRecoveryDiagAt||0)>300000){
+  global.__rssRecoveryDiagAt=now;
+  const found=findServer(db,recover.guildId,recover.serverId);
+  let valid=false;try{valid=!!(found&&require('./cmd-shop-ground-test.cjs').validBatch(db,{...found,guildId:recover.guildId},recover));}catch(e){console.warn('SHOP RECOVERY VALIDATION '+String(e.message).slice(0,100));}
+  console.info('SHOP RECOVERY DIAGNOSTIC '+JSON.stringify({batch:recover.id,status:recover.status,error:recover.error,staffGroundTest:recover.staffGroundTest,ceOrder:!!recover.ceOrder,shopLockTrial:recover.shopLockTrial,staffTreasureTest:recover.staffTreasureTest,valid,serverFound:!!found,orderStates:(db.deliveries||[]).filter(d=>recover.orderIds?.includes(d.id)).map(d=>d.status)}));
+ }
  if(recover?.status==='uncertain' && !recover.safeStopRecovery20261231 &&
     recover.error?.includes('Cycle interrompu') &&
     (db.deliveries||[]).some(d=>recover.orderIds?.includes(d.id)&&d.status==='restart_uncertain')){
