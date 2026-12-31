@@ -11,24 +11,26 @@ function events(obj={}){
   fire(type,evt){for(const fn of listeners.get(type)||[])fn(evt)}});
 }
 function classList(){const s=new Set();return {add:x=>s.add(x),remove:x=>s.delete(x),contains:x=>s.has(x),toggle(x,v){v?s.add(x):s.delete(x)}}}
-function setup(dm=false){
+function setup(dm=false,android=false){
  const timers=new Map();let seq=0,styleText="";
- const outer={getBoundingClientRect:()=>({top:0,bottom:400}),scrollTop:0};
- const item={dataset:{layoutKey:"native:1"},classList:classList(),title:"One",querySelector:()=>null,matches:()=>false};
+ const outer=events({getBoundingClientRect:()=>({top:0,bottom:400}),scrollTop:0});
+ const item={dataset:{layoutKey:"native:1"},classList:classList(),title:"One",isConnected:true,querySelector:()=>null,matches:()=>false};
  item.closest=q=>q==="[data-layout-key]"?item:null;
  const rail=events({id:dm?"msgRailGuilds":"railGuilds",dataset:{},contains:x=>x===item,closest:q=>q==="#app"?{classList:classList()}:outer});
- const doc=events({readyState:"complete",documentElement:{},body:{append(){}},head:{append(el){styleText=el.textContent}},
+ const appended=[];
+ const root={classList:classList(),style:{setProperty(){}}};
+ const doc=events({readyState:"complete",documentElement:root,body:{append(el){appended.push(el)}},head:{append(el){styleText=el.textContent}},
   querySelector:q=>q==="#"+rail.id?rail:null,elementFromPoint:()=>item,
-  createElement:()=>({classList:classList(),style:{},remove(){}})});
- const win=events({});
- const context=vm.createContext({window:win,document:doc,navigator:{},MutationObserver:class{observe(){}},
+  createElement:()=>events({classList:classList(),style:{},children:[],setAttribute(){},offsetHeight:120,append(...els){this.children.push(...els)},remove(){this.removed=true},contains(el){return this.children.includes(el)}})});
+ const win=events({innerHeight:800});
+ const context=vm.createContext({window:win,document:doc,navigator:{userAgent:android?"Mozilla Android 14 Chrome/125":""},MutationObserver:class{observe(){}},
   requestAnimationFrame:fn=>fn(),setTimeout:fn=>{timers.set(++seq,fn);return seq},clearTimeout:id=>timers.delete(id),
   Date,Math,URL,URLSearchParams,location:{origin:"https://sphere.test"}});
  vm.runInContext(organizer,context);
  const tick=()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn()}};
  function touch(y){return {target:item,touches:[{identifier:1,clientX:25,clientY:y}],changedTouches:[{identifier:1,clientX:25,clientY:y}],cancelable:true,preventDefault(){this.prevented=true},stopPropagation(){}}}
  function pointer(y){return {target:item,pointerId:10,pointerType:"mouse",button:0,clientX:25,clientY:y,preventDefault(){this.prevented=true},stopPropagation(){}}}
- return {rail,item,win,tick,touch,pointer,css:styleText};
+ return {rail,item,win,doc,root,appended,tick,touch,pointer,css:styleText};
 }
 for(const dm of [false,true]){
  test((dm?"DM":"Dashboard")+": short swipes are native, long holds can reorder",()=>{
@@ -65,4 +67,48 @@ test("Pull-to-refresh ignores navigation menus but still handles ordinary page p
  const evt=(target,y)=>({target,touches:[{clientX:30,clientY:y}],cancelable:true,preventDefault(){this.prevented=true}});
  doc.fire("touchstart",evt(menu,100));const move=evt(menu,200);doc.fire("touchmove",move);assert.equal(move.prevented,undefined);
  doc.fire("touchstart",evt(page,100));const scroll=evt(page,200);doc.fire("touchmove",scroll);assert.equal(scroll.prevented,true);
+});
+
+for(const dm of [false,true]){
+ test((dm?"Android DM":"Android dashboard")+": no blocking touch listeners, native swipe cancels hold",()=>{
+  const {rail,win,doc,root,tick,pointer,appended,css}=setup(dm,true);
+  assert.ok(root.classList.contains("cmd-android-nav"));
+  for(const name of ["touchstart","touchmove","touchend"]) {
+   assert.equal(rail.listeners.has(name),false);
+   assert.equal(doc.listeners.has(name),false);
+  }
+  assert.match(css,/cmd-android-nav #railGuilds[^"]+display:flex!important/);
+  assert.match(css,/cmd-server-channels\{flex:1 1 0!important;min-height:0!important/);
+  const down={...pointer(180),pointerType:"touch"};
+  rail.fire("pointerdown",down);
+  const move={...pointer(130),pointerType:"touch"};
+  win.fire("pointermove",move);tick();
+  assert.equal(move.prevented,undefined);
+  assert.equal(appended.length,0);
+  rail.fire("pointerdown",down);win.fire("pointercancel",down);tick();
+  assert.equal(appended.length,0);
+ });
+}
+test("Android long hold exposes a dedicated grip and only that grip starts drag",()=>{
+ const {rail,item,win,tick,pointer,appended}=setup(false,true);
+ const down={...pointer(180),pointerType:"touch"};
+ rail.fire("pointerdown",down);tick();
+ assert.equal(item.classList.contains("cmd-organizer-source"),false);
+ const menu=appended.find(el=>el.className==="cmd-android-organizer");
+ assert.ok(menu);
+ win.fire("pointerup",down);
+ const grip=menu.children[1];
+ const handleEvent={...pointer(180),target:grip,pointerType:"touch"};
+ grip.fire("pointerdown",handleEvent);
+ assert.equal(handleEvent.prevented,true);
+ assert.equal(item.classList.contains("cmd-organizer-source"),true);
+ const move={...pointer(230),pointerType:"touch"};
+ win.fire("pointermove",move);assert.equal(move.prevented,true);
+ win.fire("pointerup",move);assert.equal(item.classList.contains("cmd-organizer-source"),false);assert.equal(menu.removed,true);
+});
+test("Android pull-to-refresh never installs touch interceptors",()=>{
+ const doc=events({}),win=events({});
+ vm.runInNewContext(pull,{window:win,document:doc,navigator:{userAgent:"Android Chrome"}});
+ assert.equal(doc.listeners.has("touchmove"),false);
+ assert.equal(doc.listeners.has("touchstart"),false);
 });

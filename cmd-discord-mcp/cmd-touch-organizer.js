@@ -6,7 +6,15 @@
  if(window.__cmdTouchOrganizer)return;window.__cmdTouchOrganizer=true;
  const URLS={folders:"/api/folders",save:"/api/folders/save",remove:"/api/folders/delete",layout:"/api/server-layout"};
  const $=q=>document.querySelector(q);
+ const android=/Android/i.test(navigator.userAgent||"")||navigator.userAgentData?.platform==="Android";
  let rail=null,gesture=null,ghost=null,hovered=null,saving=false;
+ if(android){
+  const root=document.documentElement;
+  root.classList.add("cmd-android-nav");
+  const viewport=()=>root.style.setProperty("--cmd-android-vh",Math.max(1,window.innerHeight)+"px");
+  viewport();window.addEventListener("resize",viewport,{passive:true});
+  window.addEventListener("orientationchange",viewport,{passive:true});
+ }
  function notice(message,error){
   // Keep drag-and-drop and persistence, but do not interrupt navigation with tips or success banners.
   if(!error)return;
@@ -82,11 +90,15 @@
   if(e.target.closest("a[href]")?.classList.contains("railAdd"))return;
   e.stopPropagation(); // The legacy server-sorter must not start a competing gesture.
   // Touch is arbitrated separately: normal swipes keep native scrolling.
-  if(e.pointerType==="touch")return;
+  if(e.pointerType==="touch"){
+   if(android)beginAndroidHold(e,node,key);
+   return;
+  }
   gesture={id:e.pointerId,el:node,key,from:folderId(node),x:e.clientX,y:e.clientY,ready:false,moved:false,timer:null};
   const g=gesture;g.timer=setTimeout(()=>activate(g),350);
  }
  function onRailMove(e){
+  if(androidHold?.id===e.pointerId&&Math.hypot(e.clientX-androidHold.x,e.clientY-androidHold.y)>8)clearAndroidHold();
   const g=gesture;if(!g||e.pointerId!==g.id)return;
   const delta=Math.hypot(e.clientX-g.x,e.clientY-g.y);
   if(!g.ready){
@@ -177,6 +189,7 @@
   }
  }
  function onRailUp(e){
+  if(androidHold?.id===e.pointerId)clearAndroidHold();
   const g=gesture;if(!g||g.id!==e.pointerId)return;
   clearTimeout(g.timer);
   if(!g.ready){gesture=null;return}
@@ -184,9 +197,41 @@
   window.__suppressRailClick=Date.now()+1200;
   const target=candidate(e),moved=g.moved;
   cancel();
+  if(android) dismissAndroidMenu();
   if(!moved)return;
   saving=true;
   dropAction(g,target,e).catch(err=>notice(err.message||"Déplacement impossible",true)).finally(()=>{saving=false});
+ }
+ // Android uses the browser's native pan pipeline. A long hold offers a separate
+ // drag handle, never changes the touch-action of an ongoing swipe.
+ let androidHold=null,androidMenu=null;
+ function clearAndroidHold(){if(androidHold){clearTimeout(androidHold.timer);androidHold=null}}
+ function dismissAndroidMenu(){androidMenu?.remove();androidMenu=null}
+ function beginAndroidHold(e,node,key){
+  clearAndroidHold();dismissAndroidMenu();
+  const hold={id:e.pointerId,x:e.clientX,y:e.clientY,node,key};
+  androidHold=hold;
+  hold.timer=setTimeout(()=>{
+   if(androidHold!==hold||!node.isConnected)return;
+   androidHold=null;window.__suppressRailClick=Date.now()+1400;
+   const menu=document.createElement("div");menu.className="cmd-android-organizer";
+   menu.setAttribute("role","dialog");menu.setAttribute("aria-label","Organiser le serveur");
+   const title=document.createElement("strong");title.textContent=node.title||"Organiser";
+   const grip=document.createElement("button");grip.type="button";grip.textContent="⠿ Glisser le serveur";
+   grip.setAttribute("aria-label","Maintenir et glisser pour déplacer ou ranger dans un dossier");
+   const close=document.createElement("button");close.type="button";close.textContent="Fermer";close.onclick=dismissAndroidMenu;
+   menu.append(title,grip,close);document.body.append(menu);androidMenu=menu;
+   menu.style.top=Math.max(8,Math.min(window.innerHeight-menu.offsetHeight-8,hold.y-menu.offsetHeight/2))+"px";
+   grip.addEventListener("pointerdown",ev=>{
+    if(saving||gesture||!node.isConnected)return;
+    ev.preventDefault();ev.stopPropagation();
+    gesture={id:ev.pointerId,el:node,key,from:folderId(node),x:ev.clientX,y:ev.clientY,ready:false,moved:false,timer:null};
+    try{grip.setPointerCapture(ev.pointerId)}catch{}
+    // Keep the handle connected for pointer capture, but let hit tests reach the rail.
+    menu.classList.add("cmd-android-organizer-drag");
+    activate(gesture);
+   });
+  },500);
  }
  // A touch gesture only prevents scrolling after a stationary long press.
  function touchAdapter(event,touch){
@@ -222,17 +267,28 @@
   if(rail.dataset.cmdRailGestures)return;
   rail.dataset.cmdRailGestures="1";
   rail.addEventListener("pointerdown",onRailDown,true);
-  rail.addEventListener("touchstart",railTouchStart,{capture:true,passive:true});
-  rail.addEventListener("touchmove",railTouchMove,{capture:true,passive:false});
-  rail.addEventListener("touchend",railTouchEnd,{capture:true,passive:false});
-  rail.addEventListener("touchcancel",()=>{if(typeof gesture?.id==="string")cancel()},{capture:true,passive:true});
-  rail.addEventListener("contextmenu",e=>{if(gesture?.ready)e.preventDefault()},true);
+  if(!android){
+   rail.addEventListener("touchstart",railTouchStart,{capture:true,passive:true});
+   rail.addEventListener("touchmove",railTouchMove,{capture:true,passive:false});
+   rail.addEventListener("touchend",railTouchEnd,{capture:true,passive:false});
+   rail.addEventListener("touchcancel",()=>{if(typeof gesture?.id==="string")cancel()},{capture:true,passive:true});
+  }
+  rail.addEventListener("contextmenu",e=>{
+   if(gesture?.ready||android&&findNode(e.target)){e.preventDefault();e.stopImmediatePropagation()}
+  },true);
   if(!globalRailListeners){
    globalRailListeners=true;
    window.addEventListener("pointermove",onRailMove,true);
    window.addEventListener("pointerup",onRailUp,true);
-   window.addEventListener("pointercancel",e=>{if(gesture?.id===e.pointerId)cancel()},true);
-   window.addEventListener("blur",()=>cancel());
+   window.addEventListener("pointercancel",e=>{
+    if(androidHold?.id===e.pointerId)clearAndroidHold();
+    if(gesture?.id===e.pointerId){cancel();dismissAndroidMenu()}
+   },true);
+   window.addEventListener("blur",()=>{cancel();clearAndroidHold();dismissAndroidMenu()});
+   if(android){
+    document.addEventListener("pointerdown",e=>{if(androidMenu&&!androidMenu.contains(e.target))dismissAndroidMenu()},true);
+    rail.closest(".server-rail,.rail")?.addEventListener("scroll",clearAndroidHold,{passive:true});
+   }
   }
   rail.addEventListener("click",e=>{if(Date.now()<(window.__suppressRailClick||0)){e.preventDefault();e.stopImmediatePropagation()}},true);
   // Silent gesture affordance: users can keep long-press dragging.
@@ -320,6 +376,12 @@
     heading.dataset.cmdDragHandle="true";
     heading.title="Appui long pour déplacer ce bloc";
     heading.style.touchAction="pan-y pinch-zoom";
+    if(android){
+     const grip=document.createElement("button");grip.type="button";grip.className="cmd-android-profile-grip";
+     grip.dataset.cmdDragHandle="true";grip.dataset.cmdAndroidGrip="true";
+     grip.setAttribute("aria-label","Déplacer ce bloc du profil");grip.textContent="⠿";
+     heading.append(grip);
+    }
    }
   }
   if(profileApplied||main.dataset.cmdProfileMoving)return;
@@ -337,16 +399,18 @@
  }
  function profileDown(e){
   const head=e.target.closest?.("[data-cmd-drag-handle]");
-  if(!head||e.pointerType==="touch"||e.button!==0&&!["touch","pen"].includes(e.pointerType))return;
+  const androidGrip=android&&head?.dataset.cmdAndroidGrip==="true";
+  if(!head||(e.pointerType==="touch"&&!androidGrip)||e.button!==0&&!["touch","pen"].includes(e.pointerType))return;
   const section=head.closest("[data-cmd-card-key]");
   if(!section||!profileMain?.contains(section)||profileGesture)return;
   const g={id:e.pointerId,section,y:e.clientY,x:e.clientX,active:false,moved:false};
   profileGesture=g;
-  g.timer=setTimeout(()=>{
+  const begin=()=>{
    if(profileGesture!==g)return;
    g.active=true;section.classList.add("cmd-organizer-source");
    profileMain.dataset.cmdProfileMoving="1";
-  },350);
+  };
+  if(androidGrip){e.preventDefault();try{head.setPointerCapture(e.pointerId)}catch{}begin()}else g.timer=setTimeout(begin,350);
  }
  function profileMove(e){
   const g=profileGesture;if(!g||g.id!==e.pointerId)return;
@@ -371,6 +435,8 @@
  window.addEventListener("pointerup",profileEnd,true);
  window.addEventListener("pointercancel",profileEnd,true);
  // Profile headings retain reorder by long press while allowing ordinary swipes.
+ // Android must not install a blocking document-level touchmove handler.
+ if(!android){
  document.addEventListener("touchstart",e=>{
   if(e.touches.length!==1){if(typeof profileGesture?.id==="string")profileEnd({pointerId:profileGesture.id,preventDefault(){},stopPropagation(){}});return}
   profileDown(touchAdapter(e,e.changedTouches[0]));
@@ -390,6 +456,7 @@
   const t=[...e.changedTouches].find(x=>"touch:"+x.identifier===profileGesture?.id);
   if(t){const g=profileGesture;g.moved=false;profileEnd(touchAdapter(e,t))}
  },{passive:true});
+ }
 
  const style=document.createElement("style");style.textContent=[
  ".cmd-organizer-toast{position:fixed;z-index:100000;bottom:calc(70px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:88vw;background:#312046;color:white;padding:11px 16px;border-radius:13px;border:1px solid #c6a6e788;box-shadow:0 5px 30px #000a;font:700 12px system-ui;text-align:center;pointer-events:none}",
@@ -410,7 +477,23 @@
  "@media(max-width:850px){.sphere-app.cmd-native-selected .cmd-server-channels{touch-action:pan-y pinch-zoom}.sphere-app .server-rail,#app.cmd-dm-nav>.rail{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}}",
  ".cmd-float-moving{box-shadow:0 0 0 3px #e0b6ff,0 14px 36px #000b!important;opacity:.9}",
  "[data-cmd-drag-handle]{-webkit-user-select:none;user-select:none;cursor:grab}",
- "[data-cmd-card-key].cmd-organizer-source{outline:2px dashed #caaaff;outline-offset:3px}"
+ "[data-cmd-card-key].cmd-organizer-source{outline:2px dashed #caaaff;outline-offset:3px}",
+ /* Explicit, bounded native scroll areas in Android Chromium/WebView.
+    No pan interception on a menu, channel or server icon. */
+ ".cmd-android-nav .sphere-app .server-rail,.cmd-android-nav #app.cmd-dm-nav>.rail{height:var(--cmd-android-vh,100vh)!important;max-height:var(--cmd-android-vh,100vh)!important;overflow-y:auto!important;touch-action:pan-y!important;overscroll-behavior-y:contain}",
+ ".cmd-android-nav #railGuilds,.cmd-android-nav #msgRailGuilds{display:flex!important;flex-direction:column;align-items:center;gap:9px;width:100%;flex:0 0 auto;min-height:0;touch-action:pan-y}",
+ ".cmd-android-nav #railGuilds>[data-layout-key],.cmd-android-nav #msgRailGuilds>[data-layout-key],.cmd-android-nav .rail-folder-wrap,.cmd-android-nav .railFolderWrap{flex:0 0 auto;touch-action:pan-y!important}",
+ ".cmd-android-nav #app.cmd-dm-nav{height:var(--cmd-android-vh,100vh)!important;grid-template-rows:minmax(0,1fr);overflow:hidden}",
+ ".cmd-android-nav #app.cmd-dm-nav>.side,.cmd-android-nav #app.cmd-dm-nav>.chat{min-height:0;max-height:100%}",
+ ".cmd-android-nav #app.cmd-dm-nav .threads,.cmd-android-nav #app.cmd-dm-nav .msgs,.cmd-android-nav #app.cmd-dm-nav .friendsPanel{overflow-y:auto!important;min-height:0;touch-action:pan-y;overscroll-behavior-y:contain}",
+ "@media(max-width:850px){.cmd-android-nav .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal){height:var(--cmd-android-vh,100vh)!important;min-height:0!important;max-height:var(--cmd-android-vh,100vh)!important;overflow:hidden!important}.cmd-android-nav .sphere-app.cmd-native-selected>.wrap,.cmd-android-nav .sphere-app.cmd-native-selected>.wrap>.grid,.cmd-android-nav .sphere-app.cmd-native-selected>.wrap>.grid>main.card,.cmd-android-nav .sphere-app.cmd-native-selected #workspace{height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;margin:0!important;padding:0!important}.cmd-android-nav .sphere-app.cmd-native-selected .cmd-server-panel{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}.cmd-android-nav .sphere-app.cmd-native-selected .cmd-server-head,.cmd-android-nav .sphere-app.cmd-native-selected .cmd-sphere-boost-progress{flex:0 0 auto}.cmd-android-nav .sphere-app.cmd-native-selected .cmd-server-channels{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:100%;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain;touch-action:pan-y!important;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))!important}}",
+ ".cmd-android-nav #serverSettingsModal.csm-open>.add-card,.cmd-android-nav #serverSettingsBody,.cmd-android-nav #serverSettingsModal.csm-open .csm-root{min-height:0!important;height:100%!important;max-height:100%!important}",
+ "@media(max-width:850px){.cmd-android-nav #serverSettingsModal.csm-open{height:var(--cmd-android-vh,100vh)!important;max-height:var(--cmd-android-vh,100vh)!important}.cmd-android-nav #serverSettingsModal.csm-open .csm-columns{display:flex!important;flex-direction:column;flex:1 1 0!important;min-height:0!important;overflow:hidden!important}.cmd-android-nav #serverSettingsModal.csm-open .csm-mobile-index .csm-nav,.cmd-android-nav #serverSettingsModal.csm-open .csm-mobile-detail .csm-main{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y!important;overscroll-behavior-y:contain}}",
+ ".cmd-android-nav .csm-server-menu-body,.cmd-android-nav .csm-channel-context-sheet,.cmd-android-nav .csm-reorder-scroll,.cmd-android-nav #channelMessages,.cmd-android-nav .channel-messages{min-height:0;overflow-y:auto!important;overscroll-behavior-y:contain;touch-action:pan-y}",
+ ".cmd-android-organizer{position:fixed;left:79px;z-index:99997;max-width:calc(100vw - 90px);width:190px;display:grid;gap:8px;padding:12px;background:#30243c;border:1px solid #bca4ef77;border-radius:12px;box-shadow:0 8px 26px #000b;color:white}",
+ ".cmd-android-organizer button{min-height:42px;border:1px solid #ffffff44;border-radius:8px;background:#4b3760;color:white;touch-action:none!important;font-weight:650}",
+ ".cmd-android-organizer-drag{opacity:0;pointer-events:none}",
+ ".cmd-android-profile-grip{display:inline-grid;place-items:center;vertical-align:middle;margin-left:10px;min-width:36px;min-height:36px;touch-action:none!important;user-select:none;cursor:grab;background:transparent;color:inherit;border:1px solid #ffffff30;border-radius:8px}"
  ].join("\n");document.head.append(style);
  let scheduled=false;
  const monitor=()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;installRail();findFloaters();installProfileCards()})};

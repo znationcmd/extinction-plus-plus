@@ -5,6 +5,9 @@
   "use strict";
   if(window.__cmdPullRefreshInstalled)return;
   window.__cmdPullRefreshInstalled=true;
+  // Android Chromium/WebView must scroll natively; an explicit refresh button
+  // is already available in the server header. Never register blocking touchmove.
+  if(typeof navigator!=="undefined"&&(/Android/i.test(navigator.userAgent||"")||navigator.userAgentData?.platform==="Android"))return;
   const phone=window.matchMedia("(max-width: 850px) and (pointer: coarse)");
   const threshold=75;
   let startX=0,startY=0,pulled=0,tracking=false,busy=false,indicator=null;
