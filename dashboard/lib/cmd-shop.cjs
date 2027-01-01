@@ -14,7 +14,7 @@ function pricePending(item){
  if(item.cmdPricePending!==true)return false;
  if(item.cmdPriceApprovedAt||item.cmdPriceValidated===true)return false;
  const group=source.groups.find(g=>g.sku===item.cmdSku);
- return !(item.cmdCatalog===true&&group&&Number.isSafeInteger(item.price)&&item.price>=0&&item.price!==group.price);
+ return !(item.cmdCatalog===true&&group?.pricePending===true&&Number.isSafeInteger(item.price)&&item.price>=0&&item.price!==group.price);
 }
 function ready(db,g,s,item){
  if(s&&!scope.allowedServer(db,g,s))return {ok:false,reason:'Plateforme ou carte non sélectionnée pour ce Discord'};
