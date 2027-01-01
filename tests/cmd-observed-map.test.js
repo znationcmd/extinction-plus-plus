@@ -1,0 +1,1 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {observedMap}=require('../lib/cmd-observed-map');test('map isolates observed positions',()=>{const e={id:'1',guildId:'g',serverId:'s',kind:'movement',x:0,z:10,timestamp:100};assert.equal(observedMap([e,e,{...e,id:'2',serverId:'other'}],{guildId:'g',serverId:'s'}).length,1)});
