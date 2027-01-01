@@ -3,7 +3,7 @@ import {session,discord} from '../../../lib/mod-auth';
 import {readDb} from '../../../lib/db';
 import {allServers} from '../../../lib/servers';
 import appStore from '../../../lib/app-store.cjs';
-import observed from '../../../../lib/cmd-observed-map.js';
+import observed from '../../../lib/cmd-observed-map.cjs';
 export const GET=guarded(async req=>{
  const guildId=await activeGuild(),sess=await session();
  const guild=(await discord('/users/@me/guilds',sess.token)).find(g=>g.id===guildId);
