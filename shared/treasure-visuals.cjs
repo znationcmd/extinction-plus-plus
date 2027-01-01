@@ -24,7 +24,7 @@ function huntPayload(e,state,file){
 async function updateHunt(client,db,e,saveDb,now){
  const state=hunt.mode(e,now);if(!state||e.panel?.finalRendered===true)return;const live=state==='countdown',key='hunt:'+e.id,sig=signature(state,e.expiresAt);if(e.panel?.messageId&&!shouldRefresh(key,sig,now,live))return;
  const ch=await messageIn(client,e.guildId,e.panel?.channelId||hunt.CHANNEL);let msg=e.panel?.messageId?await ch.messages.fetch(e.panel.messageId).catch(()=>null):null;
- if(!msg){const recent=await ch.messages.fetch({limit:30}).catch(()=>null);msg=recent?.find(m=>m.author.id===client.user.id&&m.embeds.some(f=>f.footer?.text===marker(e)));}
+ if(!msg){let visualExact=false;const recent=await ch.messages.fetch({limit:30}).catch(()=>null);msg=recent?.find(m=>m.author.id===client.user.id&&m.embeds.some(f=>f.footer?.text===marker(e)));}
  if(msg&&(msg.author.id!==client.user.id||!msg.embeds.some(f=>f.footer?.text===marker(e))))throw Error('Panneau coffre non reconnu.');
  const file=await art.render({kind:'hunt',map:e.map,name:e.name,state,deadline:Date.parse(e.expiresAt),now:Date.now()});const payload=huntPayload(e,state,file);
  if(msg)await msg.edit({...payload,attachments:[]});else msg=await ch.send({...payload,nonce:nonce(marker(e)),enforceNonce:true});
@@ -57,9 +57,9 @@ async function updateHint(client,db,e,saveDb,now){
  const ch=await messageIn(client,e.guildId,e.panel?.channelId||hunt.CHANNEL),tag='RSS TREASURE HINT '+e.id+' '+clue.index+(clue.exact?' exact':'');
  const recent=await ch.messages.fetch({limit:30}).catch(()=>null);
  if(!recent?.find(m=>m.author.id===client.user.id&&m.embeds.some(f=>f.footer?.text===tag))){
-  const visual=await mapHint(db,e,clue);await ch.send({embeds:[{title:'🏴‍☠️ '+e.name,description:'🧭 Indice '+clue.index+' — **'+e.map+'** : cherche dans le cercle de '+visual.radius+' m de rayon.',color:0xe6b94a,footer:{text:tag},image:{url:'attachment://'+visual.file.name}}],files:[visual.file],allowedMentions:{parse:[]},nonce:nonce(tag),enforceNonce:true});
+  let visual;try{visual=await mapHint(db,e,clue);}catch(err){console.warn('SHOP TREASURE MAP HINT FALLBACK',err.code||err.name);await ch.send({embeds:[{title:'🏴‍☠️ '+e.name,description:clue.text,color:0xe6b94a,footer:{text:tag}}],allowedMentions:{parse:[]},nonce:nonce(tag),enforceNonce:true});}if(visual){visualExact=visual.exact;await ch.send({embeds:[{title:'🏴‍☠️ '+e.name,description:'🧭 Indice '+clue.index+' — **'+e.map+'** : cherche dans le cercle de '+visual.radius+' m de rayon.',color:0xe6b94a,footer:{text:tag},image:{url:'attachment://'+visual.file.name}}],files:[visual.file],allowedMentions:{parse:[]},nonce:nonce(tag),enforceNonce:true});}
  }
- e.lastHintIndex=clue.index;if(clue.exact)e.exactHintSent=true;await saveDb(db);console.info('SHOP TREASURE HINT '+e.map+' index='+clue.index);
+ e.lastHintIndex=clue.index;if(clue.exact&&visualExact)e.exactHintSent=true;await saveDb(db);console.info('SHOP TREASURE HINT '+e.map+' index='+clue.index);
 }
 async function tick({client,loadDb,saveDb,now=Date.now(),owner=process.env.GUILD_ID}){
  if(!owner)return;const db=await loadDb();if(hunt.ensure(db,now,owner))await saveDb(db);

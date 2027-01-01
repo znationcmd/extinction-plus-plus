@@ -67,6 +67,7 @@ function checkoutCart(db,{guildId:g,userId:u,roles=[],staff=false,lines,expected
    if(old.length!==lines.length||old.some(p=>p.guildId!==g||p.userId!==u||p.cartSignature!==signature))fail('Cette référence correspond à un autre panier.',409);
    return {id:cartId,price:old.reduce((n,p)=>n+p.price,0),orders:old.map(receipt),alreadyRecorded:true};
  }
+ if(!staff&&total>0){const account=(db.bank?.accounts||[]).find(a=>a.guildId===g&&a.userId===u);if(!account||!Number.isSafeInteger(account.bank)||account.bank<total)fail('Solde banque insuffisant pour le panier.',409);}
  // Only stage the mutable parts. If any line fails, no order, debit, or ledger entry survives.
  const draft={...db,bank:structuredClone(db.bank),economy:structuredClone(db.economy),shopPurchases:[...(db.shopPurchases||[])],deliveries:[...(db.deliveries||[])]};
  const orders=[];

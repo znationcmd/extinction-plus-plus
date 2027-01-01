@@ -47,13 +47,13 @@ function positionForEvent(db,s,e){
  if(!Number.isFinite(actor?.x))result+='\n*Dernière position connue (journal ADM)*';
  return result;
 }
-function record(db,s,e,id,now){const map=model.mapKey(s.map),g=s.guildId;if(!g||(!s.customFeeds&&!s.rssDayzFeeds))return false;const settings=s.customFeeds?{playerChannelId:s.playerChannelId,deathChannelId:s.deathChannelId,buildChannelId:s.buildChannelId,buildPrivate:false}:s.rssDayzFeeds,info=model.MAPS[map]||{name:s.map||s.name},a=e.actors?.[0];db.liveAlerts||=[];
+function record(db,s,e,id,now){const map=model.mapKey(s.map),g=s.guildId;if(!g||(!s.customFeeds&&!s.rssDayzFeeds))return false;const settings=s.customFeeds?{playerChannelId:s.playerChannelId,deathChannelId:s.deathChannelId,buildChannelId:s.buildChannelId,buildPrivate:false,buildShowPosition:s.buildShowPosition!==false}:s.rssDayzFeeds,info=model.MAPS[map]||{name:s.map||s.name},a=e.actors?.[0];db.liveAlerts||=[];
  if(e.type==='construction'){
  const stats=db.rssConstructionStats||={},key=hash(g+':'+s.id+':'+e.playerUid);
  const count=stats[key]||={guildId:g,serverId:s.id,builds:0,placements:0};if(e.action==='built')count.builds++;if(e.action==='placed')count.placements++;
  const action={built:'Construction',placed:'Placement',dismantled:'Démontage',destroyed:'Destruction'}[e.action]||'Action';
  const coords=Number.isFinite(a?.x)&&Number.isFinite(a?.z);
- if(settings.buildChannelId)db.liveAlerts.push({id:hash(id+':rss-build'),guildId:g,serverId:s.id,channelId:settings.buildChannelId,privateStaff:settings.buildPrivate===true,kind:'construction',embed:{title:'🛠️ '+action+' · '+info.name,description:'Joueur : **'+e.player.slice(0,120)+'**\nObjet : '+e.item+'\n'+(e.tool?'Outil : '+e.tool+'\n':'')+'Constructions observées : '+count.builds+' · Placements : '+count.placements+positionForEvent(db,s,e)+'\nHeure du journal : '+(e.logTime||'—'),color:0xBD8B36},content:'Journal de construction',createdAt:now});
+ if(settings.buildChannelId)db.liveAlerts.push({id:hash(id+':rss-build'),guildId:g,serverId:s.id,channelId:settings.buildChannelId,privateStaff:settings.buildPrivate===true,kind:'construction',embed:{title:'🛠️ '+action+' · '+info.name,description:'Joueur : **'+e.player.slice(0,120)+'**\nObjet : '+e.item+'\n'+(e.tool?'Outil : '+e.tool+'\n':'')+'Constructions observées : '+count.builds+' · Placements : '+count.placements+((settings.buildPrivate===true||settings.buildShowPosition===true)?positionForEvent(db,s,e):'')+'\nHeure du journal : '+(e.logTime||'—'),color:0xBD8B36},content:'Journal de construction',createdAt:now});
  if(e.action==='built'&&coords){const links=(db.playerLinks||[]).filter(l=>l.guildId===g&&l.serverId===s.id&&l.uid===e.playerUid&&l.verified===true);if(links.length===1){const fs=(db.factions||[]).filter(f=>f.guildId===g&&f.profile&&f.members?.includes(links[0].userId));if(fs.length===1){const f=fs[0];f.profile.observations||={};f.profile.observations[map]={x:a.x,z:a.z,item:e.item,at:now};}}}
  return true;
  }

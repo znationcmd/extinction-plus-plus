@@ -6,7 +6,22 @@ function getToken(options = {}) {
   return token;
 }
 
+const {createHash}=require('node:crypto');
+const cooldowns=new Map(), pending=new Map();
+let globalCooldown=0;
 async function request(endpoint, options = {}) {
+  const token=getToken(options), key=createHash('sha256').update(token).digest('hex');
+  const until=Math.max(globalCooldown,cooldowns.get(key)||0);
+  if(Date.now()<until)throw Object.assign(new Error('Nitrado API 429: pause temporaire après limitation'),{status:429,retryAt:until});
+  const method=(options.method||'GET').toUpperCase();
+  const id=JSON.stringify([key,endpoint]);
+  const share=method==='GET'&&!options.signal&&!options.headers&&!options.body;
+  if(share&&pending.has(id))return pending.get(id);
+  const task=performRequest(endpoint,{...options,token},key);
+  if(share)pending.set(id,task);
+  try{return await task;}finally{if(share&&pending.get(id)===task)pending.delete(id);}
+}
+async function performRequest(endpoint, options, key) {
   const res = await fetch(`https://api.nitrado.net${endpoint}`, {
     method: options.method || 'GET',
     headers: {
@@ -18,6 +33,14 @@ async function request(endpoint, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
     signal: options.signal || AbortSignal.timeout(30000)
   });
+  if(res.status===429){
+    const header=res.headers.get('retry-after');
+    const seconds=header&&/^\d+$/.test(header)?Number(header)*1000:Date.parse(header||'')-Date.now();
+    const until=Date.now()+Math.max(60000,Number.isFinite(seconds)?seconds:300000);
+    cooldowns.set(key,until);globalCooldown=Math.max(globalCooldown,until);
+    await res.body?.cancel().catch(()=>{});
+    throw Object.assign(new Error('Nitrado API 429: limitation distante, pause temporaire'),{status:429,retryAt:until});
+  }
   const text = await res.text();
   let data;
   try { data = JSON.parse(text); } catch { data = { raw: text }; }

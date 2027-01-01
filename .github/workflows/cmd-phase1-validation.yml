@@ -1,0 +1,20 @@
+name: Extinction RSS phase 1 validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [phase1-delivery-reliability]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test

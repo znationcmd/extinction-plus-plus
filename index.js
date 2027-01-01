@@ -33,6 +33,13 @@ const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/databa
 const appStore = require('./dashboard/lib/app-store.cjs');
 const recruitment = require('./shared/recruitment.cjs').createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',roleId:'1413542403163426898',announceId:'1482992521809362975',query:async(sql,args)=>(await appStore.ready()).query(sql,args)});
 process.env.APP_STORE_SEED = 'bot';
+// Retention is isolated from Discord publication and existing application state.
+let stopTemporaryLogs;
+client.once('clientReady',async()=>{try{const pool=await appStore.ready();const logs=new (require('./lib/cmd-temporary-logs').TemporaryLogs)(pool);await logs.init();stopTemporaryLogs=logs.start(e=>console.warn('Temporary log retention:',e.code||e.name));}catch(e){console.warn('Temporary log retention unavailable:',e.code||e.name);}});
+let stopDeliveryRecovery;
+client.once('clientReady',async()=>{try{stopDeliveryRecovery=await require('./lib/cmd-delivery-recovery').startDeliveryRecovery(await appStore.ready(),{onError:e=>console.warn('Delivery recovery:',e.code||e.name)});}catch(e){console.warn('Delivery recovery unavailable:',e.code||e.name);}});
+client.once('invalidated',()=>{stopTemporaryLogs?.();stopDeliveryRecovery?.();});
+
 async function loadDb() {
   const base = { guilds:{}, users:{}, events:[], pendingWhitelist:[], shopPurchases:[], battlepass:{levels:[]}, quests:[], deliveries:[], interpol:[], alarms:[], rp:{jobs:[]}, shop:[], nitradoAccounts:{}, connectedServers:[], saasAudit:[] };
   return secureStore.ensureSaasDb(await appStore.read(dbPath,base));

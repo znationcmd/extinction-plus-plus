@@ -14,7 +14,7 @@ function pricePending(item){
  if(item.cmdPricePending!==true)return false;
  if(item.cmdPriceApprovedAt||item.cmdPriceValidated===true)return false;
  const group=source.groups.find(g=>g.sku===item.cmdSku);
- return !(item.cmdCatalog===true&&group&&Number.isSafeInteger(item.price)&&item.price>=0&&item.price!==group.price);
+ return !(item.cmdCatalog===true&&group?.pricePending===true&&Number.isSafeInteger(item.price)&&item.price>=0&&item.price!==group.price);
 }
 function ready(db,g,s,item){
  if(s&&!scope.allowedServer(db,g,s))return {ok:false,reason:'Plateforme ou carte non sélectionnée pour ce Discord'};
@@ -61,7 +61,7 @@ function serverFor(db,g,item){return [...(db.guilds?.[g]?.servers||[]).filter(x=
 function effective(db,g,item){
  const s=serverFor(db,g,item);
  const status=ready(db,g,s,item);
- if(!status.ok&&trial(db,g,s,item))return {available:true,reason:'Test livraison Sakhal — paiement différé après confirmation',trial:true};
+ if(!status.ok&&!pricePending(item)&&trial(db,g,s,item))return {available:true,reason:'Test livraison Sakhal — paiement différé après confirmation',trial:true};
  return {available:status.ok&&item.enabled!==false&&!item.hidden,reason:item.hidden?'Masqué':status.ok&&item.enabled===false?'Désactivé par le staff':status.reason};
 }
 // Staff can reserve an actual catalogue item for a bounded, server-empty

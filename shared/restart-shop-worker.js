@@ -175,9 +175,10 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      if(!running(status))continue;
      const marker=externalRestart.epoch(statusInfo.lastStatusChange);
      if(!Number.isFinite(marker)||marker<=0)continue;
+     await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
      b.status='staging_live';b.stagedBootMarker=marker;b.changedAt=now;await saveDb(db);
      await (deps.write||write)(db,s,b,b.payload,deps);
-     b.status='awaiting_external_restart';b.changedAt=Date.now();await saveDb(db);
+     b.status='awaiting_external_restart';b.changedAt=now;await saveDb(db);
      console.info('SHOP LIVE FILE STAGED batch='+b.id);continue;
     }
     if(b.staffTreasureTest&&!b.cePlan&&(!companionAttempt.has(b.id)||now<companionAttempt.get(b.id)||now-companionAttempt.get(b.id)>=60000||Date.parse(b.eventRestartNotice?.dueAt)<=now)){
@@ -218,7 +219,7 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      await (deps.verifyVehicles||ce.verifyApplied)(db,s,b.cePlan);
      b.status='complete';b.completedAt=new Date(now).toISOString();vehicleOutcome(db,b,'complete',now);await saveDb(db);continue;
     }
-    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;if(cryptoEvent.eventName(b)&&!b.staffTreasureTest&&!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent,cleanup:true})))continue;const current=await (deps.status||panel.status)(db,s);if(!running(current.status)||!groundTest.empty(current))continue;b.status='ce_cleanup_stop';b.changedAt=now;try{await saveDb(db);}catch(e){if(/lock timeout|deadlock|serialization failure/i.test(String(e.message))){console.warn('SHOP CLEANUP SQL RETRY batch='+b.id);continue;}throw e;}await (deps.power||panel.power)(db,s,'stop');continue;}
+    if(b.ceOrder){if(!groundTest.empty(statusInfo))continue;if(cryptoEvent.eventName(b)&&!(await cryptoEvent.beforeStop({db,s,b,now,saveDb,announce:deps.announceEvent,cleanup:true})))continue;const current=await (deps.status||panel.status)(db,s);if(!running(current.status)||!groundTest.empty(current))continue;b.status='ce_cleanup_stop';b.changedAt=now;try{await saveDb(db);}catch(e){if(/lock timeout|deadlock|serialization failure/i.test(String(e.message))){console.warn('SHOP CLEANUP SQL RETRY batch='+b.id);continue;}throw e;}await (deps.power||panel.power)(db,s,'stop');continue;}
     b.status='clearing';await saveDb(db);await (deps.write||write)(db,s,b,EMPTY,deps);
     b.status='complete';b.completedAt=new Date(now).toISOString();for(const orderId of b.orderIds)model.updateOrder(db,orderId,b.guildId,{status:'restart_spawn_unverified',restartCompletedAt:b.completedAt});await saveDb(db);
    }

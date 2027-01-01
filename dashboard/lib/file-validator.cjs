@@ -95,7 +95,7 @@ function validateFile(filename,content){
   catch(e){const repair=jsonRepair(content);if(repair.ok)return {valid:false,format:'JSON',warnings:[],error:e.message,...jsonLocation(base,e),correctable:true,correctedContent:repair.text,fixes:repair.fixes};const loc=jsonLocation(base,e);return {valid:false,format:'JSON',warnings:[],error:e.message,...loc,correctable:false,correctedContent:null,fixes:repair.fixes};}
  }
  if(extension==='xml'){
-  const base=cleanBase(content).text,error=xmlSyntax(base),repair=xmlRepair(content);
+  const base=cleanBase(content).text,error=xmlSyntax(content),repair=xmlRepair(content);
   if(error&&!repair.ok)return {valid:false,format:'XML',warnings:[],...error,correctable:false,correctedContent:null,fixes:repair.fixes};
   const used=error&&repair.ok?repair.text:base,sem=semanticXml(used);
   return {valid:!error,format:'XML',root:sem.root,warnings:sem.warnings,entries:sem.entries,message:error?'Une correction sûre est disponible.':`Syntaxe XML valide${sem.entries!==null?` — ${sem.entries} entrée(s) contrôlée(s)`:''}.`,...(error||{}),correctable:repair.changed&&repair.ok,correctedContent:repair.changed&&repair.ok?repair.text:null,fixes:repair.fixes};
