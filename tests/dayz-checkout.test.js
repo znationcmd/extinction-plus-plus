@@ -33,9 +33,9 @@ test('staff free order requires role in exact Discord, no ledger or bank change'
  const before=structuredClone(db.bank);const o=engine.checkout(db,{...data,staff:true,expectedTotal:0,roles:[role]});
  assert.equal(o.price,0);assert.equal(db.shopPurchases[0].listPrice,400);assert.equal(db.shopPurchases[0].staffShopRoleId,role);assert.deepEqual(db.bank,before);assert.equal(db.economy,undefined);
 });
-test('PlayStation point ground mode only if certified; verified account required',()=>{
+test('PlayStation certified explicit point supports Discord-only users; last position requires verified link',()=>{
  const f=fixture({cmd:true});const o=engine.checkout(f.db,f.data);assert.equal(o.y,null);assert.equal(f.db.deliveries[0].positionMode,'ce_ground');
- const b=fixture({cmd:true});b.db.playerLinks=[];assert.throws(()=>engine.checkout(b.db,b.data),/vérifier/);assert.equal(b.db.bank.accounts[0].bank,1000);
+ const b=fixture({cmd:true});b.db.playerLinks=[];assert.throws(()=>engine.checkout(b.db,{...b.data,position:{}}),/vérifier/);assert.equal(b.db.bank.accounts[0].bank,1000);assert.equal(b.db.shopPurchases.length,0);const point=engine.checkout(b.db,b.data);assert.equal(point.x,100);assert.equal(point.z,200);assert.equal(b.db.bank.accounts[0].bank,600);
  const c=fixture({cmd:true});c.s.restartCEValidated=false;assert.throws(()=>engine.checkout(c.db,c.data));assert.equal(c.db.shopPurchases.length,0);
 });
 test('vehicle requires physical test and initial map point, then queues one permanent event',()=>{
