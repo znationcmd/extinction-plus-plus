@@ -175,9 +175,10 @@ async function tick({loadDb,saveDb,now=Date.now(),...deps}){
      if(!running(status))continue;
      const marker=externalRestart.epoch(statusInfo.lastStatusChange);
      if(!Number.isFinite(marker)||marker<=0)continue;
+     await (deps.write||write)(db,s,b,EMPTY,{...deps,checkOnly:true});
      b.status='staging_live';b.stagedBootMarker=marker;b.changedAt=now;await saveDb(db);
      await (deps.write||write)(db,s,b,b.payload,deps);
-     b.status='awaiting_external_restart';b.changedAt=Date.now();await saveDb(db);
+     b.status='awaiting_external_restart';b.changedAt=now;await saveDb(db);
      console.info('SHOP LIVE FILE STAGED batch='+b.id);continue;
     }
     if(b.staffTreasureTest&&!b.cePlan&&(!companionAttempt.has(b.id)||now<companionAttempt.get(b.id)||now-companionAttempt.get(b.id)>=60000||Date.parse(b.eventRestartNotice?.dueAt)<=now)){
