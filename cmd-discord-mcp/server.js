@@ -56,7 +56,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import pg from "pg";
 import { readFileSync } from "node:fs";
-import sharp from "sharp";
+import {cmdPwaIconVersion,cmdSpherePwaManifest,serveCmdPwaIcon} from "./cmd-pwa-icons.js";
 import { setupNotifications,pushPublicKey,subscribePush,unsubscribePush,pollNotifications,notifyUsers } from "./notifications.js";
 import { initConnections, getConnections, saveConnection, removeConnection, connectionsPage, profileConnectionsHtml, statusConnection } from "./connections.js";
 import { callPage } from "./call-ui.js";
@@ -74,14 +74,6 @@ const bridgeLoginUrl=String(process.env.DISCORD_ACCOUNT_BRIDGE_URL||"https://das
 const databaseUrl=String(process.env.DATABASE_URL||"");
 const logoB64=String(process.env.CMD_DISCORD_LOGO_B64||"");
 const iconB64=String(process.env.CMD_DISCORD_ICON_B64||"");
-const cmdPwaPngCache=new Map();
-function cmdSphereRoundPwaIcon(input,size){
-  // Keep the official bitmap and its own dark background. Only the OUTSIDE of the circle is transparent.
-  const inset=Math.max(1,Math.round(size*0.012)),r=size/2-inset;
-  const mask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'"><circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="white"/></svg>');
-  return sharp(input,{failOn:"error"}).resize(size,size,{fit:"contain",background:{r:0,g:0,b:0,alpha:0}}).composite([{input:mask,blend:"dest-in"}]).png({compressionLevel:8}).toBuffer();
-}
-const cmdPwaSourceB64=readFileSync(new URL("./cmd-sphere-pwa-icon.webp",import.meta.url)).toString("base64"); // Dedicated PWA icon, leaving existing website logo unchanged.
 const cmdPwaRuntimeVersion=crypto.createHash("sha256").update(String(process.env.RAILWAY_DEPLOYMENT_ID||process.env.RAILWAY_GIT_COMMIT_SHA||Date.now())).digest("hex").slice(0,16);
 // Version only the updater script by its actual bytes; a Railway redeploy alone must not bust its cache.
 const cmdPwaScriptVersion=crypto.createHash("sha256").update(readFileSync(new URL("./cmd-pwa-update.js",import.meta.url))).digest("hex").slice(0,16);
@@ -280,7 +272,7 @@ body=body.replace("</head>",'<style>#channelMessages.cmd-media-channel{display:g
     body=body.replace(/<\/body>/i,'<script defer src="/cmd-personal-backgrounds.js?v=20261017-seamless4"></script></body>');
   }
   if(typeof body==="string"&&body.includes('rel="manifest"')&&/<\/body>/i.test(body)){
-    const pwaIcons='<link rel="icon" type="image/x-icon" href="/favicon.ico?v='+cmdPwaRuntimeVersion+'"><link rel="icon" type="image/png" sizes="192x192" href="/pwa-icon-192.png?v='+cmdPwaRuntimeVersion+'"><link rel="icon" type="image/png" sizes="512x512" href="/pwa-icon-512.png?v='+cmdPwaRuntimeVersion+'"><link rel="apple-touch-icon" sizes="180x180" href="/pwa-icon-180.png?v='+cmdPwaRuntimeVersion+'">';
+    const pwaIcons='<link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 96x96 128x128 256x256" href="/favicon.ico?v='+cmdPwaIconVersion+'"><link rel="icon" type="image/png" sizes="192x192" href="/pwa-icon-192.png?v='+cmdPwaIconVersion+'"><link rel="icon" type="image/png" sizes="512x512" href="/pwa-icon-512.png?v='+cmdPwaIconVersion+'"><link rel="apple-touch-icon" sizes="180x180" href="/pwa-icon-180.png?v='+cmdPwaIconVersion+'">';
     body=body.replace(/<link\s+rel=["']apple-touch-icon["'][^>]*>/gi,'').replace(/<\/head>/i,pwaIcons+'</head>').replace(/<\/body>/i,'<script defer src="/cmd-pwa-update.js?v='+cmdPwaScriptVersion+'"></script></body>');
   }
   if(typeof body==="string"&&/<html\b/i.test(body)){
@@ -6004,8 +5996,8 @@ const httpServer=createServer(async(req,res)=>{
       }catch(e){html(res,'<!doctype html><meta charset="utf-8"><title>Invitation CMD Sphere</title><body style="font-family:system-ui;background:#090b12;color:white;padding:40px"><h1>Invitation CMD Sphere</h1><p>'+escHtml(String(e.message||"Invitation invalide."))+'</p><a href="/dashboard" style="color:#a78bfa">Retour</a></body>',e.status||400)}
       return;
     }
-        if(req.method==="GET"&&url.pathname==="/manifest.webmanifest"){
-      sendJson(res,200,{id:"/dashboard",name:"CMD Sphere",short_name:"CMD Sphere",description:"Communautés CMD",start_url:"/dashboard",scope:"/",display:"standalone",orientation:"any",background_color:"#070910",theme_color:"#12051f",icons:[{src:"/pwa-icon-192.png?v="+cmdPwaRuntimeVersion,sizes:"192x192",type:"image/png",purpose:"any"},{src:"/pwa-icon-512.png?v="+cmdPwaRuntimeVersion,sizes:"512x512",type:"image/png",purpose:"any"},{src:"/pwa-icon-512.png?v="+cmdPwaRuntimeVersion,sizes:"512x512",type:"image/png",purpose:"maskable"},{src:"/pwa-icon-512.png?v="+cmdPwaRuntimeVersion,sizes:"512x512",type:"image/png",purpose:"any"}]},{"content-type":"application/manifest+json","cache-control":"no-cache"});return;
+    if((req.method==="GET"||req.method==="HEAD")&&url.pathname==="/manifest.webmanifest"){
+      sendJson(res,200,cmdSpherePwaManifest(),{"content-type":"application/manifest+json","cache-control":"no-cache, must-revalidate"});return;
     }
     if(req.method==="GET"&&url.pathname==="/api/pwa/version"){
       sendJson(res,200,{version:cmdPwaRuntimeVersion});return;
@@ -6013,35 +6005,12 @@ const httpServer=createServer(async(req,res)=>{
     if((req.method==="GET"||req.method==="HEAD")&&url.pathname==="/cmd-pwa-update.js"){
       cmdPwaUpdaterAsset(req,res);return;
     }
-    if(req.method==="GET"&&/^\/pwa-icon-(180|192|512)\.png$/.test(url.pathname)){
-      if(!cmdPwaSourceB64){res.writeHead(404).end("CMD Sphere icon not configured");return}
-      const size=Number(url.pathname.match(/-(180|192|512)\./)?.[1]||192);
-      try{
-        if(!cmdPwaPngCache.has(size))cmdPwaPngCache.set(size,cmdSphereRoundPwaIcon(Buffer.from(cmdPwaSourceB64,"base64"),size));
-        const data=await cmdPwaPngCache.get(size);
-        res.writeHead(200,{"content-type":"image/png","cache-control":"public,max-age=3600,must-revalidate","x-content-type-options":"nosniff"});res.end(data);
-      }catch(error){cmdPwaPngCache.delete(size);res.writeHead(500).end("CMD Sphere icon conversion unavailable");}
-      return;
-    }
-    if(req.method==="GET"&&url.pathname==="/favicon.ico"){
-      const input=cmdPwaSourceB64;
-      if(!input){res.writeHead(404,{"content-type":"text/plain"}).end("CMD Sphere icon not configured");return}
-      try{
-        const png=await cmdSphereRoundPwaIcon(Buffer.from(input,"base64"),48);
-        const ico=Buffer.alloc(22);ico.writeUInt16LE(1,2);ico.writeUInt16LE(1,4);ico[6]=48;ico[7]=48;ico.writeUInt16LE(1,10);ico.writeUInt16LE(32,12);ico.writeUInt32LE(png.length,14);ico.writeUInt32LE(22,18);
-        res.writeHead(200,{"content-type":"image/x-icon","cache-control":"public,max-age=3600","x-content-type-options":"nosniff"});res.end(Buffer.concat([ico,png]));
-      }catch(error){res.writeHead(500).end("CMD Sphere ICO generation error")}
-      return;
-    }
+    if(serveCmdPwaIcon(req,res,url.pathname))return;
     if(req.method==="GET"&&url.pathname==="/app-icon.webp"){
       if(!iconB64){res.writeHead(404).end("icon missing");return}res.writeHead(200,{"content-type":"image/webp","cache-control":"public,max-age=86400"});res.end(Buffer.from(iconB64,"base64"));return;
     }
     if(req.method==="GET"&&url.pathname==="/brand-logo.webp"){
       if(!logoB64){res.writeHead(404).end("logo missing");return}res.writeHead(200,{"content-type":"image/webp","cache-control":"public,max-age=86400"});res.end(Buffer.from(logoB64,"base64"));return;
-    }
-    if(req.method==="GET"&&url.pathname==="/app-icon.png"){
-      if(!cmdPwaSourceB64){res.writeHead(404).end("icon missing");return}
-      try{const png=await cmdSphereRoundPwaIcon(Buffer.from(cmdPwaSourceB64,"base64"),192);res.writeHead(200,{"content-type":"image/png","cache-control":"public,max-age=3600"});res.end(png)}catch{res.writeHead(500).end("Icon conversion error")}return;
     }
     if(req.method==="GET"&&url.pathname==="/brand-logo.png"){
       if(!logoB64){res.writeHead(404).end("logo missing");return}res.writeHead(200,{"content-type":"image/webp","cache-control":"public,max-age=86400"});res.end(Buffer.from(logoB64,"base64"));return;
