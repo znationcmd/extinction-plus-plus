@@ -1,11 +1,12 @@
 'use strict';
+const RESTART_IMAGE=/^(?:extinction-dayz-restart|restart-dayz)\.(?:gif|webp|png|jpe?g)$/i;
 const RESTART=/RSS RESTART (?:NASDARA|SAKHAL)|redémarre bientôt|redémarre dans|redémarrage prévu|RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i;
 function isRestart(message,botId){
  if(!message||message.author?.id!==botId)return false;
  const body=[message.content||'',...(message.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' ');
- return RESTART.test(body);
+ return RESTART.test(body)||[...(message.attachments?.values?.()||[])].some(a=>RESTART_IMAGE.test(a.name||''))||message.embeds?.some(e=>RESTART_IMAGE.test((e.image?.url||'').split('?')[0].split('/').pop()));
 }
-function isPanel(m){return /RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i.test([m.content||'',...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' '));}
+function isPanel(m){return /RSS DAYZ RESTART PANEL|REDÉMARRAGES DAYZ/i.test([m.content||'',...(m.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' '))||[...(m.attachments?.values?.()||[])].some(a=>RESTART_IMAGE.test(a.name||''));}
 async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
  if(!channel?.messages?.fetch||!botId)throw Error('Canal ou identité du bot manquant');
  let before,removed=0,failed=0,found=0,scanned=0,keptPanel=false;const cutoff=now-10*60*1000;
@@ -17,7 +18,7 @@ async function cleanChannel(channel,botId,{limit=100,now=Date.now()}={}){
   before=rows.at(-1).id;scanned+=rows.length;
   for(const m of rows){
    if(isRestart(m,botId)&&isPanel(m)&&!keptPanel){keptPanel=true;continue;}
-   if(m.createdTimestamp>=cutoff)continue;
+   if(m.createdTimestamp>=cutoff&&!(isRestart(m,botId)&&isPanel(m)))continue;
    // Discord's channel-pins-add system messages (type 6) are not bot authored.
    const pinNotice=(m.type===6||m.type==='ChannelPinnedMessage')&&m.author?.id===botId;
    const obsolete=isRestart(m,botId);
