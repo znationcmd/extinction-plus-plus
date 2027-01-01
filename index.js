@@ -26,7 +26,10 @@ function isHttpUrl(value) {
   return typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://'));
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.DirectMessages],partials:[require('discord.js').Partials.Channel] });
+const communityEvents = require('./lib/community-member-events');
+const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.DirectMessages,GatewayIntentBits.GuildMembers],partials:[require('discord.js').Partials.Channel] });
+client.on('guildMemberAdd',member=>communityEvents.onJoin(member,'dayz').catch(console.error));
+client.on('guildMemberRemove',member=>communityEvents.onLeave(member,'dayz').catch(console.error));
 client.once('clientReady',()=>publishOfficialPortal(client).catch(e=>console.warn('OFFICIAL PORTAL '+e.message)));
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
