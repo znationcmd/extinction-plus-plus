@@ -36,7 +36,9 @@ process.env.APP_STORE_SEED = 'bot';
 // Retention is isolated from Discord publication and existing application state.
 let stopTemporaryLogs;
 client.once('clientReady',async()=>{try{const pool=await appStore.ready();const logs=new (require('./lib/cmd-temporary-logs').TemporaryLogs)(pool);await logs.init();stopTemporaryLogs=logs.start(e=>console.warn('Temporary log retention:',e.code||e.name));}catch(e){console.warn('Temporary log retention unavailable:',e.code||e.name);}});
-client.once('invalidated',()=>stopTemporaryLogs?.());
+let stopDeliveryRecovery;
+client.once('clientReady',async()=>{try{stopDeliveryRecovery=await require('./lib/cmd-delivery-recovery').startDeliveryRecovery(await appStore.ready(),{onError:e=>console.warn('Delivery recovery:',e.code||e.name)});}catch(e){console.warn('Delivery recovery unavailable:',e.code||e.name);}});
+client.once('invalidated',()=>{stopTemporaryLogs?.();stopDeliveryRecovery?.();});
 
 async function loadDb() {
   const base = { guilds:{}, users:{}, events:[], pendingWhitelist:[], shopPurchases:[], battlepass:{levels:[]}, quests:[], deliveries:[], interpol:[], alarms:[], rp:{jobs:[]}, shop:[], nitradoAccounts:{}, connectedServers:[], saasAudit:[] };
