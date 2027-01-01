@@ -28,6 +28,7 @@ function isHttpUrl(value) {
 
 const communityEvents = require('./lib/community-member-events');
 const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.DirectMessages,GatewayIntentBits.GuildMembers],partials:[require('discord.js').Partials.Channel] });
+client.on('messageCreate',message=>communityEvents.onInterpolMessage(message,'dayz').catch(console.error));
 client.on('guildMemberAdd',member=>communityEvents.onJoin(member,'dayz').catch(console.error));
 client.on('guildMemberRemove',member=>communityEvents.onLeave(member,'dayz').catch(console.error));
 client.once('clientReady',()=>publishOfficialPortal(client).catch(e=>console.warn('OFFICIAL PORTAL '+e.message)));
