@@ -32,7 +32,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds,GatewayIntentBits
 client.on('messageCreate',message=>communityEvents.onInterpolMessage(message,'dayz').catch(console.error));
 client.on('guildMemberAdd',member=>communityEvents.onJoin(member,'dayz',finiacCheck.check).catch(console.error));
 client.on('guildMemberRemove',member=>communityEvents.onLeave(member,'dayz').catch(console.error));
-client.once('clientReady',()=>publishOfficialPortal(client).catch(e=>console.warn('OFFICIAL PORTAL '+e.message)));
+client.once('clientReady',()=>{publishOfficialPortal(client).catch(e=>console.warn('OFFICIAL PORTAL '+e.message));communityEvents.backfillInterpol(client,'dayz').catch(e=>console.warn('INTERPOL backfill:',e.message));});
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
 const appStore = require('./dashboard/lib/app-store.cjs');
