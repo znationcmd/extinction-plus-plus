@@ -7,11 +7,13 @@ export default async function Page() {
   const db = (await readDb());
   const items = Array.isArray(db.deliveries) ? db.deliveries : [];
 
+  const review = items.filter(item => /failed|error|staff|reconcile/i.test(item.status || ""));
+  const pending = items.filter(item => /pending|queued|waiting|dispatching/i.test(item.status || "") && !review.includes(item));
   return (
     <Shell>
       <h2 className="mb-6 text-4xl font-black">Livraisons Shop</h2><RestartDeliveries/>
 
-      <div className="card mb-6">
+      <div className="card mb-6"><h3 className="text-xl font-black">Diagnostic des livraisons</h3><div className="mt-3 grid gap-3 sm:grid-cols-3"><p>Total : {items.length}</p><p className="text-yellow-300">En attente : {pending.length}</p><p className="text-red-300">À vérifier : {review.length}</p></div><div className="mt-3 space-y-2">{review.map(item=><div key={item.id} className="rounded-xl bg-black/40 p-3"><p className="break-all">{item.id} · {item.status}</p><p>Serveur : {item.serverId || "—"} · {item.map || "—"}</p><p>Dernière mise à jour : {item.updatedAt || item.createdAt || "—"}</p><p>Vérifier la livraison avant toute nouvelle tentative.</p></div>)}</div></div><div className="card mb-6">
         <p className="text-white/70">Commandes, résultats des adaptateurs et confirmations du staff. Un véhicule annulé avant installation est remboursé une seule fois ; après installation, l’annulation programme l’arrêt du respawn au prochain redémarrage via le bot, sans remboursement. Le véhicule existant peut rester en jeu. Les commandes en cours ne peuvent pas être annulées ; un compte rendu de vérification est requis.</p>
         <div className="mt-4 rounded-2xl bg-black/40 p-4 font-mono text-sm">/shop buy id: ID_ITEM x: 5000 z: 5000</div>
       </div>
