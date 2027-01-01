@@ -239,7 +239,7 @@ function html(res,body,status=200,headers={}){
     if(typeof body==="string"&&(body.includes('class="sphere-app"')||body.includes("<title>Messages · CMD Sphere</title>")||body.includes("<title>Profil · CMD Sphere</title>")))body=body.replace(/<[/]body>/i,'<script defer src="/cmd-page-position.js?v=20261010keep1"></script></body>');
 
     if(typeof body==="string"&&body.includes('id="dockProfileMain"'))body=body.replace(/<\/body>/i,'<script defer src="/cmd-settings.js?v=20261008settingsfix6"></script><script defer src="/cmd-ai-ui.js?v=20261008b"></script></body>');
-    if(typeof body==="string"&&body.includes('id="dockProfileMain"'))body=body.replace(/<\/head>/i,'<link rel="stylesheet" href="/discord-native-layout.css?v=20261231channel-settings1"></head>');
+    if(typeof body==="string"&&body.includes('id="dockProfileMain"'))body=body.replace(/<\/head>/i,'<link rel="stylesheet" href="/discord-native-layout.css?v=20270101desktop-layout1"></head>');
     // HD emergency catalogue: staged, reversible, loaded only in CMD Sphere HTML pages.
     if(typeof body==="string"&&(body.includes('class="sphere-app"')||body.includes('id="dockProfileMain"')))
       body=body.replace(/<\/body>/i,'<script defer src="/hd-secours/v1/catalogue-resolver.js?v=1"></script><script defer src="/hd-secours/v1/catalogue-enable.js?v=1"></script></body>');
@@ -471,6 +471,7 @@ function dashboardPage(auth,initialNativeGuilds=[]){
     S.guild=null;S.bot=null;S.structure=null;S.nativeGuild=g;rememberDashboardPosition('native',g.id);qs('#refresh').disabled=false;qs('#serverSettingsBtn').disabled=false;qs('#gtitle').textContent=g.name;qs('#gbots').innerHTML='<span class="bot">CMD Sphere · autonome</span>';
     try{
       const d=await api('/api/native/guild/'+encodeURIComponent(g.id)),cats=(d.channels||[]).filter(x=>x.type==='category'),chs=(d.channels||[]).filter(x=>x.type!=='category'),admin=['owner','admin'].includes(String(d.member?.membership_role||''));
+      if(String(S.nativeGuild?.id||'')!==String(g.id))return;
       S.nativeChannels=new Map((d.channels||[]).map(ch=>[String(ch.id),ch]));
       S.nativeImportedOwner=String(d.member?.membership_role||'')==='owner';
       qs('#workspace').dataset.nativeGuildId=String(g.id);
@@ -534,18 +535,26 @@ function dashboardPage(auth,initialNativeGuilds=[]){
           finally{link.dataset.opening='0'}
         });
       });
-      // Ouvrir les salons uniquement après un clic : changer de serveur affiche toujours la liste.
-      // Exception volontaire : un lien profond avec un salon explicite peut toujours l'ouvrir.
+      // On phones, keep the server list until the user taps a salon. Desktop
+      // has its own conversation pane and can restore the last accessible salon.
       const query=new URLSearchParams(location.search),channelId=String(query.get('openChannel')||'');
+      const readable=x=>!x.permission_denied&&!x.is_hidden&&['text','announcement','forum','media','voice'].includes(String(x.type||''));
       const exact=channelId&&String(query.get('openNative'))===String(g.id)
-        ?chs.find(x=>String(x.id)===channelId&&!x.permission_denied&&!x.is_hidden&&['text','announcement','forum','media','voice'].includes(String(x.type||'')))
+        ?chs.find(x=>String(x.id)===channelId&&readable(x))
         :null;
-      if(exact){
+      let preferred=exact;
+      if(!preferred&&!channelId&&window.matchMedia('(min-width:851px)').matches){
+        let last='';try{last=sessionStorage.getItem('cmd-last-channel-'+g.id)||''}catch{}
+        preferred=chs.find(x=>String(x.id)===last&&readable(x))||
+          chs.find(x=>readable(x)&&['text','announcement'].includes(String(x.type||'')))||null;
+      }
+      if(preferred){
         try{
-          await openNativeChannel(g.id,exact.id,exact.name);
           qs('#workspace')?.querySelectorAll('.cmd-channel-row[data-native-channel]').forEach(row=>
-            row.classList.toggle('active',String(row.dataset.nativeChannel)===String(exact.id)));
-        }catch(openError){toast('Impossible d’ouvrir le lien du salon : '+openError.message,false)}
+            row.classList.toggle('active',String(row.dataset.nativeChannel)===String(preferred.id)));
+          try{sessionStorage.setItem('cmd-last-channel-'+g.id,String(preferred.id))}catch{}
+          await openNativeChannel(g.id,preferred.id,preferred.name);
+        }catch(openError){toast('Impossible d’ouvrir le salon : '+openError.message,false)}
       }else if(!chs.some(x=>['text','announcement','forum','media'].includes(String(x.type||''))&&!x.permission_denied&&!x.is_hidden)){
         const note=document.createElement('p');note.className='cmd-channel-search-empty';
         note.textContent=admin?'Aucun salon texte : crée un salon dans Paramètres du serveur › Salons.':'Aucun salon texte accessible sur ce serveur.';

@@ -914,3 +914,71 @@ body:has(.sphere-app #channelOverlay.on) #cmd-sphere-tools{
 .sphere-app.cmd-native-selected .cmd-category-settings,.sphere-app.cmd-native-selected .cmd-channel-settings{display:none!important}
 .sphere-app.cmd-native-selected .cmd-server-heading>div{flex:1;min-width:0}
 .sphere-app.cmd-native-selected .cmd-server-settings:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
+
+/* CMD Sphere desktop conversation and single-column navigation.
+   The dashboard mounts the conversation as a direct child of body; only the
+   mobile portal moves it inside a .sphere-app. Keep PC navigation independent
+   from the conversation, with one scrollbar for the entire server column. */
+@media(min-width:851px){
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal)){
+    --cmd-desktop-rail:82px;
+    --cmd-desktop-sidebar:280px;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal){
+    padding-left:var(--cmd-desktop-rail)!important;
+    height:100dvh!important;min-height:0!important;overflow:hidden!important;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal)>.wrap{
+    width:var(--cmd-desktop-sidebar)!important;
+    max-width:var(--cmd-desktop-sidebar)!important;
+    height:100dvh!important;min-height:0!important;
+    margin:0!important;padding:0!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    overscroll-behavior-y:contain;
+    scrollbar-gutter:stable;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal)>.wrap>.grid,
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal)>.wrap>.grid>main.card,
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) #workspace,
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) .cmd-server-panel{
+    width:100%!important;height:auto!important;max-height:none!important;
+    min-height:0!important;margin:0!important;padding:0!important;
+    display:block!important;overflow:visible!important;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) .cmd-server-head,
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) .cmd-sphere-boost-progress{
+    position:static!important;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) .cmd-server-channels{
+    flex:none!important;height:auto!important;max-height:none!important;
+    overflow:visible!important;padding-bottom:110px!important;
+  }
+  .sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal) .user-dock{
+    left:calc(var(--cmd-desktop-rail) + 7px)!important;
+    width:calc(var(--cmd-desktop-sidebar) - 14px)!important;
+  }
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal))>#channelOverlay.on{
+    display:grid!important;position:fixed!important;
+    inset:0 0 0 calc(var(--cmd-desktop-rail) + var(--cmd-desktop-sidebar))!important;
+    width:auto!important;max-width:none!important;height:100dvh!important;
+    min-width:0!important;min-height:0!important;margin:0!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-rows:auto minmax(0,1fr) auto!important;
+    overflow:hidden!important;z-index:10001!important;
+  }
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal))>#channelOverlay.on>#channelMessages{
+    min-width:0!important;min-height:0!important;max-width:100%!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    overscroll-behavior-y:contain;
+  }
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal))>#channelOverlay.on>.channel-head,
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal))>#channelOverlay.on>.channel-compose-wrap{
+    min-width:0!important;max-width:100%!important;
+  }
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal))>#channelOverlay.on .channel-composer textarea{
+    min-width:0!important;width:0!important;flex:1 1 0!important;
+  }
+  body:has(>.sphere-app.cmd-native-selected:not(.cmd-chat-mobile-portal)):has(>#channelOverlay.on) #cmd-sphere-tools{
+    display:none!important;
+  }
+}
