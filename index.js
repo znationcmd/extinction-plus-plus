@@ -210,10 +210,18 @@ client.once('clientReady', () => {
       const recent=await ch.messages.fetch({limit:100});
       const existing=recent.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.title===title)&&m.components.some(row=>row.components.some(c=>c.url===url)));
       if(existing&&existing.attachments.size&&Date.now()-existing.createdTimestamp<7200000)return;
-      const source=await ch.messages.fetch('1587553698945437840').catch(()=>null);
-      const candidates=[...(source?[...source.attachments.values()].map(a=>a.url):[]),...(source?source.embeds.map(e=>e.image?.url):[]),...recent.flatMap(m=>[...m.attachments.values()].filter(a=>a.id==='1587553698945437840').map(a=>a.url)),...(existing?[...existing.attachments.values()].map(a=>a.url):[])].filter(Boolean);
-      let image=null;for(const u of candidates){try{const res=await fetch(u);if(res.ok){const buf=Buffer.from(await res.arrayBuffer());if(buf.length>0&&buf.length<=8*1024*1024){image=buf;break}}}catch{}}
-      if(!image)throw Error('DayZ vote source image unavailable');
+      // Keep vote artwork on Railway's persistent volume, independent of Discord messages.
+      const voteAssetDir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
+      const voteAssetPath=path.join(voteAssetDir,'dayz-vote.png');
+      let image=null;
+      try{if(fs.existsSync(voteAssetPath)){const saved=fs.readFileSync(voteAssetPath);if(saved.length>0&&saved.length<=8*1024*1024)image=saved;}}catch(e){console.warn('CMD DayZ vote archive read',e.code||e.message);}
+      if(!image){
+        const source=await ch.messages.fetch('1587553698945437840').catch(()=>null);
+        const candidates=[...(source?[...source.attachments.values()].map(a=>a.url):[]),...(source?source.embeds.map(e=>e.image?.url):[]),...(existing?[...existing.attachments.values()].map(a=>a.url):[])].filter(Boolean);
+        for(const u of candidates){try{const res=await fetch(u,{signal:AbortSignal.timeout(12000)});if(res.ok){const buf=Buffer.from(await res.arrayBuffer());if(buf.length>0&&buf.length<=8*1024*1024){image=buf;break;}}}catch{}}
+        if(image){try{fs.mkdirSync(voteAssetDir,{recursive:true});fs.writeFileSync(voteAssetPath,image);console.log('CMD DayZ vote artwork archived',voteAssetPath);}catch(e){console.warn('CMD DayZ vote archive write',e.code||e.message);}}
+      }
+      if(!image){console.warn('CMD DayZ vote image unavailable: persistent archive and Discord source missing');return;}
       const posted=await ch.send({embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,image:{url:'attachment://dayz-vote.png'}}],files:[{attachment:image,name:'dayz-vote.png'}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}});
       if(existing)await existing.delete().catch(()=>{});
       console.log('CMD DayZ vote panel posted '+posted.id);
