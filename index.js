@@ -233,8 +233,8 @@ client.once('clientReady', () => {
         for(const u of candidates){try{const res=await fetch(u,{signal:AbortSignal.timeout(12000)});if(res.ok){const buf=Buffer.from(await res.arrayBuffer());if(buf.length>0&&buf.length<=8*1024*1024){image=buf;break;}}}catch{}}
         if(image){try{fs.mkdirSync(voteAssetDir,{recursive:true});fs.writeFileSync(voteAssetPath,image);console.log('CMD DayZ vote artwork archived',voteAssetPath);}catch(e){console.warn('CMD DayZ vote archive write',e.code||e.message);}}
       }
-      if(!image){console.warn('CMD DayZ vote image unavailable: persistent archive and Discord source missing');return;}
-      const posted=await ch.send({embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,image:{url:'attachment://dayz-vote.png'}}],files:[{attachment:image,name:'dayz-vote.png'}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}});
+      if(!image)console.warn('CMD DayZ vote image unavailable; publishing text panel until artwork is recovered');
+      const posted=await ch.send({embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,...(image?{image:{url:'attachment://dayz-vote.png'}}:{})}],...(image?{files:[{attachment:image,name:'dayz-vote.png'}]}:{}),components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}});
       if(existing)await existing.delete().catch(()=>{});
       console.log('CMD DayZ vote panel posted '+posted.id);
     }catch(e){console.warn('CMD DayZ vote panel failed',e.code||e.message)}finally{cmdDayzVoteBusy=false}
