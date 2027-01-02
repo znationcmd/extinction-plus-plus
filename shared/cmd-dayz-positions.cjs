@@ -2,6 +2,7 @@
 // Dedicated read-only position feed for the two verified Nitrado PlayStation servers.
 const {targets,ttl,target,key,latest,choose}=require('../dashboard/lib/dayz-positions.cjs');
 const path=require('node:path').posix;
+const diagnosticAt=new Map();
 function ingest(players,events,now){for(const e of events){if(!e)continue;for(const a of e.actors||[]){if(!a.uid||!(/^[A-Za-z0-9_+\/=\-]{10,100}$/).test(a.uid))continue;const dead=['death','kill','suicide'].includes(e.type)&&a.uid===e.playerUid;if(dead||e.type==='connect'&&a.uid===e.playerUid){delete players[a.uid];continue;}if(e.type==='position'&&[a.x,a.y,a.z].every(Number.isFinite)&&!(a.x===0&&a.z===0))players[a.uid]={x:a.x,y:a.y,z:a.z,at:now};}}for(const [uid,p]of Object.entries(players))if(now-p.at>ttl)delete players[uid];return players;}
 function logCandidates(g){
  const value=g?.game_specific?.log_files||g?.log_files||[];
@@ -64,12 +65,21 @@ async function apiScan(token,s,paths,previous,live,now,onLines){
 }
 async function scan(db,s,g,previous,dep={}){
  const files=dep.files||require('./game-files'),live=dep.live||require('../dashboard/lib/live-events.cjs'),now=Date.now();let ftp;
+ const hasDirectFtp=Boolean(s.ftpHost&&s.ftpUser&&s.ftpPassword),apiBackoff=require('./nitrado-api').cooldownUntil?.()||0;
+ // An API-backed ADM cursor must not request signatures and metadata every second.
+ // Direct configured FTP and the separate A2S roster are unaffected.
+ if(!hasDirectFtp||previous?.file?.startsWith('api:')){
+   if(apiBackoff>now)return {...previous,status:'unavailable',retryAt:apiBackoff,checkedAt:previous?.checkedAt||new Date(now).toISOString(),players:previous?.players||{}};
+   const last=Date.parse(previous?.checkedAt||'');
+   if(Number.isFinite(last)&&now-last<15000)return previous;
+ }
+
  let reported=[],apiToken='';try{const secure=require('./secure-store');const token=secure.getGuildToken(db,g)||(g===String(process.env.GUILD_ID||'')&&target(s)?process.env.NITRADO_TOKEN:'');apiToken=token;
  if(token&&previous?.file?.startsWith('api:')&&now-Number(previous.discoveryAt||0)<30000){
   const result=await apiScan(token,s,[previous.file.slice(4)],previous,live,now,dep.onLines);
   if(result)return {...result,discoveryAt:previous.discoveryAt,status:result.offset===previous.offset&&result.file===previous.file?'waiting_events':result.status};
  }
- if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId);reported=logCandidates(response.data?.gameserver);const gs=response.data?.gameserver||{},q=gs.query||{};console.log('RSS PLAYER API '+target(s).key+' queryKeys='+Object.keys(q).join(',')+' serverKeys='+Object.keys(gs).join(',')+' current='+String(q.player_current)+' arrays='+JSON.stringify(Object.entries(q).filter(([k,v])=>Array.isArray(v)).map(([k,v])=>({key:k,count:v.length,fields:v[0]&&typeof v[0]==='object'?Object.keys(v[0]):typeof v[0]}))));}}catch{}
+ if(token){const response=await require('./nitrado-api').withToken(token).getGameServer(target(s).serviceId,{cacheMs:30000});reported=logCandidates(response.data?.gameserver);const gs=response.data?.gameserver||{},q=gs.query||{};console.log('RSS PLAYER API '+target(s).key+' queryKeys='+Object.keys(q).join(',')+' serverKeys='+Object.keys(gs).join(',')+' current='+String(q.player_current)+' arrays='+JSON.stringify(Object.entries(q).filter(([k,v])=>Array.isArray(v)).map(([k,v])=>({key:k,count:v.length,fields:v[0]&&typeof v[0]==='object'?Object.keys(v[0]):typeof v[0]}))));}}catch{}
  if(apiToken&&target(s)?.key==='nasdara'&&reported.length){
   // The metadata can lag behind the actual log directory. Discover newer ADM names via the file-server API.
   const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
@@ -84,7 +94,8 @@ async function scan(db,s,g,previous,dep={}){
   }catch(e){console.warn('RSS NASDARA API directory unavailable '+dir);}}
   reported=[...new Set(reported)];
  }
- if(apiToken&&reported.length){
+ if(apiToken&&reported.length&&process.env.RSS_ADM_DIAG==='1'&&now-(diagnosticAt.get(target(s).key)||0)>300000){
+  diagnosticAt.set(target(s).key,now);
   const api=require('./nitrado-api').withToken(apiToken),service=target(s).serviceId;
   const dir=path.dirname(reported.find(p=>p.startsWith('/games/'))||reported[0]);
   try{const response=await api.request('/services/'+service+'/gameservers/games/players',{signal:AbortSignal.timeout(4000)});const data=response.data||{},players=data.players;console.log('RSS DIRECT PLAYERS '+target(s).key+' keys='+Object.keys(data).join(',')+' count='+(Array.isArray(players)?players.length:'unknown')+' fields='+JSON.stringify(Array.isArray(players)&&players[0]?Object.keys(players[0]):[]));}catch(e){console.log('RSS DIRECT PLAYERS '+target(s).key+' unavailable');}
@@ -120,7 +131,7 @@ async function scan(db,s,g,previous,dep={}){
   // Never import historical positions as fresh on first read or long outage.
   if(!previous||previous.file!==file||size<previous.offset||!Number.isFinite(Date.parse(previous.checkedAt))||now-Date.parse(previous.checkedAt)>120000||size-previous.offset>2*1024*1024)return {status:size<=124?'waiting_events':'reading',file,offset:size,carry:'',players:{},checkedAt:new Date().toISOString(),reportedAdm:reported.length>0};
   const next={...previous,status:size<=124?'waiting_events':'reading',checkedAt:new Date().toISOString(),players:{...previous.players}};if(size>previous.offset){const buf=await files.download(ftp,file,previous.offset,2*1024*1024);const split=live.split(buf,previous.carry||'');next.offset=previous.offset+buf.length;next.carry=split.carry;if(dep.onLines)await dep.onLines(split.lines,file,previous.offset);ingest(next.players,split.lines.map(l=>live.parse(l)),now);}else ingest(next.players,[],now);return next;
- }catch(error){console.error('RSS ADM FTP scan '+String(s.map||s.name||s.id)+' failed: '+(error?.message||String(error)));if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {status:'unavailable',checkedAt:new Date().toISOString(),players:{}}}finally{try{ftp?.close()}catch{}}
+ }catch(error){console.error('RSS ADM FTP scan '+String(s.map||s.name||s.id)+' failed: '+(error?.message||String(error)));if(apiToken&&reported.length){const result=await apiScan(apiToken,s,reported,previous,live,now,dep.onLines);if(result)return result;}return {...previous,status:'unavailable',checkedAt:new Date().toISOString(),players:previous?.players||{},...(error?.retryAt?{retryAt:error.retryAt}:{})}}finally{try{ftp?.close()}catch{}}
 }
 async function poll(db,save){const g=String(process.env.GUILD_ID||'');if(!g)return;const servers=(db.guilds?.[g]?.servers||[]).filter(s=>s.game==='dayz_ps'&&s.enabled!==false&&target(s));if(!servers.length)return;const original=db.cmdDayzPositionFeeds||{};const rows=await Promise.all(servers.map(async s=>[key(g,s),await scan(db,s,g,original[key(g,s)])]));db.cmdDayzPositionFeeds||={};for(const [k,v]of rows)db.cmdDayzPositionFeeds[k]=v;await save(db);}
 function summary(db,g){return targets.map(t=>{const s=(db?.guilds?.[g]?.servers||[]).find(s=>target(s)?.key===t.key);const p=s&&db.cmdDayzPositionFeeds?.[key(g,s)];return {map:t.key,status:p?.status||'waiting',checkedAt:p?.checkedAt||null,reportedAdm:p?.reportedAdm===true,deliveryConfigured:!!(s?.restartShopEnabled&&s?.restartValidated)};});}
