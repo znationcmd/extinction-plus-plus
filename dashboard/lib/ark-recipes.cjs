@@ -16,9 +16,10 @@ const specs=[
  ['Engrais','Fertilizer'],['Viande crue','Raw Meat'],['Amarberry','Amarberry'],['Azulberry','Azulberry'],
  ['Stimberry','Stimberry'],['Essence','Gasoline'],['Fourrure','Pelt'],['Laine','Wool']
 ];
+const hashes={"Amarberry":"ad6dea","Azulberry":"4bfcd0","Bio Toxin":"bc6a71","Black Pearl":"77a507","Cementing Paste":"95f434","Charcoal":"f4b513","Chitin":"9a323f","Clay":"1e01ac","Crystal":"da1f2f","Electronics":"37fab0","Element Dust":"490baa","Element Shard":"707668","Element":"487c94","Fertilizer":"a2a4d8","Fiber":"369938","Flint":"8f9bfc","Gasoline":"687fca","Gunpowder":"5c8bc3","Hide":"c3c64e","Keratin":"bcd823","Metal Ingot":"b0dea7","Metal":"2f50af","Narcotic":"380ff6","Obsidian":"9b1459","Oil":"bee78c","Organic Polymer":"2c7a22","Pelt":"7e74e4","Polymer":"b7e5e3","Rare Flower":"da2f70","Rare Mushroom":"f1fca8","Raw Salt":"2c2336","Sand":"d2c50b","Sap":"41c61a","Shell Fragment":"b0c372","Silica Pearls":"1ac144","Silicate":"808751","Sparkpowder":"261d7d","Stone":"ba6cca","Sulfur":"c5c387","Thatch":"144efe","Wood":"2fb6c6","Wool":"171794","Narcoberry":"1cdd81","Raw Meat":"533cc8","Spoiled Meat":"8b9551","Stimberry":"b8a28d","Ascerbic Mushroom":"45adc6"};
 function item(name,english){
  const file=encodeURIComponent(english.replace(/ /g,'_')+'.png');
- return {id:'ark-item-'+english.toLowerCase().replace(/ /g,'-'),name,sourceName:english,kind:'resource',category:'Ressources',imageUrl:base+'Special:FilePath/'+file,imageSourceUrl:base+'File:'+file,sourceUrl:base+encodeURIComponent(english.replace(/ /g,'_'))};
+ return {id:'ark-item-'+english.toLowerCase().replace(/ /g,'-'),name,sourceName:english,kind:'resource',category:'Ressources',imageUrl:'https://ark.wiki.gg/images/thumb/'+file+'/120px-'+file+'?'+hashes[english],imageSourceUrl:base+'File:'+file,sourceUrl:base+encodeURIComponent(english.replace(/ /g,'_'))};
 }
 const items=specs.map(([name,english])=>item(name,english));
 const byName=new Map(items.map(i=>[i.name,i]));
