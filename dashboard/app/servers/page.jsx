@@ -1,4 +1,3 @@
-import scope from '../../lib/dayz-scope.cjs';
 import SetupGuide from '../../components/SetupGuide';
 import ServerImageEditor from '../../components/ServerImageEditor';
 import ServerActions from '../../components/ServerActions';
@@ -6,21 +5,12 @@ import ModuleEditor from '../../components/ModuleEditor';
 import Shell from '../../components/Shell';
 import hosting from '../../lib/hosting.cjs';
 import { readPageDb as readDb } from '../../lib/db';
-
-async function getServers() {
-  const db = (await readDb());
-  const servers = [
-    ...(db.connectedServers || []),
-    ...(db.servers || []),
-    ...Object.entries(db.guilds || {}).flatMap(([guildId, g]) =>
-      (g.servers || []).map(s => ({ ...s, guildId: s.guildId || guildId }))),
-    ...Object.values(db.ownerConfigs || {}).flatMap(cfg => cfg.servers || [])
-  ];
-  const id=Object.keys(db.guilds||{})[0]||Object.keys(db.ownerConfigs||{})[0];return [...new Map(servers.map(s => [s.id, s])).values()].filter(s=>scope.allowedServer(db,id,s));
-}
+import { activeGuild } from '../../lib/dashboard-auth';
+import inventory from '../../lib/server-inventory.cjs';
 
 export default async function Servers() {
-  const servers = await getServers();
+  const db=await readDb(),id=await activeGuild();
+  const {servers,archivedCount}=inventory.display(db,id,{includeLegacySources:true});
 
   return (
     <Shell>
@@ -29,10 +19,11 @@ export default async function Servers() {
       <div className="card mb-6">
         <h3 className="text-2xl font-black">Serveurs ajoutés depuis Discord</h3>
         <p className="mt-2 text-white/70">Les serveurs créés avec <b>/serveur ajouter</b> apparaissent ici avec les serveurs configurés dans le dashboard.</p>
+        {archivedCount>0&&<p className="mt-2 text-sm text-cyan-300">Ancienne fiche Sakhal non liée masquée : la fiche Nitrado vérifiée est affichée. Les données historiques sont conservées.</p>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {servers.map((s) => (
+        {servers.map((s) => {const adm=inventory.liveAdm(db,id,s);return (
           <div key={s.id} className="card">
             {s.image && <img src={s.image} alt={s.name} className="mb-4 h-36 w-full rounded-2xl object-cover" />}
             <h4 className="text-xl font-black">{s.name || 'Serveur sans nom'}</h4>
@@ -42,14 +33,14 @@ export default async function Servers() {
             <p>ID Nitrado : {s.nitradoId || s.nitradoServiceId || '—'}</p>
             <p>IP/Port : {s.ip || '—'} {s.port ? `:${s.port}` : ''}</p>
             <p>Discord : {s.guildId || '—'}</p>
-            <p>Logs automatiques : {!s.liveEnabled?'Désactivés':s.liveState?.status==='connected'?'FTP connecté':s.liveState?.status==='error'?'Erreur de lecture':'En attente du bot'}</p>
+            {adm?<><p>Logs ADM : <span className={adm.active?'text-green-300':'text-amber-300'}>{adm.active?(adm.status==='waiting_events'?'Connectés · en attente de nouveaux événements':'Lecture active'):adm.status==='stale'?'Dernière lecture à vérifier':'Lecture indisponible'}</span> · {adm.source}</p>{adm.checkedAt&&<p>Dernière lecture ADM : {new Date(adm.checkedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}</p>}</>:<p>Logs automatiques : {!s.liveEnabled?'Désactivés':s.liveState?.status==='connected'?'FTP connecté':s.liveState?.status==='error'?'Erreur de lecture':'En attente du bot'}</p>}
             {s.liveState?.checkedAt&&<p>Dernière lecture : {s.liveState.checkedAt}</p>}
             {s.liveState?.error&&<p className="text-amber-300">{s.liveState.error}</p>}
-            <p>Adaptateur externe : {s.bridgeState?.status==='connected'?`dernier contact ${s.bridgeState.checkedAt}`:'non connecté'}</p>
-            <p>Surveillance : {s.monitorState?.status||'non activée'}</p>{s.monitorState?.checkedAt&&<p>Dernier contrôle : {s.monitorState.checkedAt}</p>}{s.monitorState?.error&&<p className="text-amber-300">{s.monitorState.error}</p>}
-            <p>Événements lus : {s.liveState?.eventsRead||0}</p>
+            <p>Adaptateur externe : {s.bridgeState?.status==='connected'?`dernier contact ${s.bridgeState.checkedAt}`:adm?.active?'Non requis pour les logs ADM':'non connecté'}</p>
+            <p>Surveillance : {adm?.active?'ADM active':s.monitorState?.status||'non activée'}</p>{s.monitorState?.checkedAt&&<p>Dernier contrôle général : {new Date(s.monitorState.checkedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}</p>}{s.monitorState?.error&&<p className="text-amber-300">{s.monitorState.error}</p>}
+            {(!adm||s.liveEnabled)&&<p>Événements lus (lecteur général) : {s.liveState?.eventsRead||0}</p>}
           </div>
-        ))}
+        );})}
         {!servers.length && <div className="card md:col-span-2 xl:col-span-3">Aucun serveur configuré. <a href="#server-editor" className="underline">Ajouter mon premier serveur</a>.</div>}
       </div>
     <details className="card my-6"><summary className="cursor-pointer text-xl font-bold">Aide pour connecter le jeu</summary><p className="mt-2">DayZ : renseigne le fichier ADM ou le dossier des logs et le salon Discord, puis active la lecture automatique. Le premier passage démarre à la fin du log pour éviter les anciennes alertes. Active les journaux administrateur et les positions des joueurs dans le panel de ton serveur.</p><p className="mt-2">FTP / FTPS fonctionne chez les hébergeurs qui donnent accès aux fichiers. Nitrado peut fournir les identifiants via le compte déjà connecté. SFTP demande un autre connecteur. Les alarmes dépendent des positions écrites dans les logs ; elles ne constituent pas une surveillance instantanée.</p><p className="mt-2">L’adaptateur externe permet à un plugin compatible d’envoyer ses événements et de récupérer les livraisons. Il exige un plugin réellement installé dans le jeu ; activer la case seule ne suffit pas. Le protocole et le client de référence sont fournis dans le dépôt.</p><p className="mt-2">Whitelist DayZ : choisis UID pour PC (identifiant DayZ de 44 caractères) ou gamertag pour console et le chemin du fichier existant. Active également la whitelist dans le jeu. Après validation, une recharge ou un redémarrage peut être nécessaire.</p></details>
