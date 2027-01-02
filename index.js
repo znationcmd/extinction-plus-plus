@@ -216,8 +216,8 @@ client.once('clientReady', () => {
       // Explicitly supplied original artwork message ID: recover before using any fallback.
       const originalVoteMessageId='1588861276916813897';
       try{
-        let original=await ch.messages.fetch(originalVoteMessageId).catch(()=>null);
-        if(!original){
+        let original=fs.existsSync(voteAssetPath)?null:await ch.messages.fetch(originalVoteMessageId).catch(()=>null);
+        if(!original&&!fs.existsSync(voteAssetPath)){
           const guild=ch.guild;
           if(guild){
             const channels=await guild.channels.fetch();
@@ -285,50 +285,15 @@ client.once('clientReady', () => {
         if(image){try{fs.mkdirSync(voteAssetDir,{recursive:true});const tmp=voteAssetPath+'.tmp';fs.writeFileSync(tmp,image);fs.renameSync(tmp,voteAssetPath);const verified=fs.readFileSync(voteAssetPath);if(!verified.equals(image))throw Error('CMD DayZ vote archive verification failed');console.log('CMD DayZ vote artwork archived and verified',voteAssetPath);}catch(e){console.warn('CMD DayZ vote archive write',e.code||e.message);}}
       }
       if(!image)console.warn('CMD DayZ vote image unavailable; publishing text panel until artwork is recovered');
-      const payload={embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,...(image?{image:{url:'attachment://dayz-vote.png'}}:{})}],...(image?{files:[{attachment:image,name:'dayz-vote.png'}]}:{}),components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}};
+      const payload={embeds:[{title,description:[ '📢 **Soutenez le serveur CMD EXTINCTION DAYZ !**', '', 'Chaque vote nous aide à gagner en visibilité et à agrandir notre communauté. C’est grâce à vous que le serveur peut continuer à évoluer !', '', '🔗 '+url, '', '⏱️ **Un vote toutes les 2 heures.**', '', '🎁 **Récompenses :**', '✅ **10 votes = 2 500 € virtuels**', '✅ **1 avis = 10 000 € virtuels**', '', '🙏 Merci pour votre soutien, et bon jeu à tous !' ].join('\n'),color:0x9b40e8,...(image?{image:{url:'attachment://dayz-vote.png'}}:{})}],...(image?{files:[{attachment:image,name:'dayz-vote.png'}]}:{}),components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}};
       if(existing&&!image){console.warn('CMD DayZ vote original artwork still unavailable; preserving existing panel '+existing.id);return;}
       const posted=existing?await existing.edit(payload):await ch.send(payload);
+      // Remove only the obsolete duplicate authored by this bot, never third-party messages.
+      for(const m of recent.values())if(m.author?.id===client.user.id&&m.id!==posted.id&&m.embeds?.some(e=>['🗳️ TOP-SERVEURS — VOTE DAYZ','📣 EXTINCTION DAYZ — VOTE TOP-SERVEURS'].includes(e.title)))await m.delete().catch(e=>console.warn('CMD DayZ duplicate removal failed',m.id,e.code||e.message));
       console.log('CMD DayZ vote panel updated '+posted.id+' image='+Boolean(image));
     }catch(e){console.warn('CMD DayZ vote panel failed',e.code||e.message)}finally{cmdDayzVoteBusy=false}
   }
   cmdDayzVotePanel();setInterval(cmdDayzVotePanel,60000).unref();
-  // Separate official Top-Serveurs DayZ announcement. Never replace CMD TOP SERVEUR.
-  let legacyDayzVoteBusy=false;
-  async function legacyDayzVotePanel(){
-    if(legacyDayzVoteBusy)return;legacyDayzVoteBusy=true;
-    try{
-      const ch=await client.channels.fetch('1395147376393453630');
-      if(!ch?.messages?.fetch)return;
-      const title='🗳️ TOP-SERVEURS — VOTE DAYZ';
-      const url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/0d72a228-7ad2-4fe9-9bb1-249076c5fcd9';
-      const recent=await ch.messages.fetch({limit:100});
-      const existing=recent.find(m=>m.author?.id===client.user.id&&m.embeds?.some(e=>e.title===title||e.title==='📣 EXTINCTION DAYZ — VOTE TOP-SERVEURS'));
-      // Update the existing panel in place instead of adding another message.
-      const description=[
-        '📢 **Soutenez le serveur Extinction !** 📢',
-        '',
-        'Ci-dessous, vous trouverez un lien pour voter et laisser un avis sur notre serveur :',
-        '🔗 **Votez sur CMD TOP SERVEUR avec le bouton ci-dessous.**',
-        '',
-        'Chaque vote nous aide à gagner en visibilité et à agrandir notre communauté.',
-        'C’est grâce à vous que le serveur peut continuer à évoluer !',
-        '',
-        '⏱️ Vous pouvez voter **toutes les 2 heures** via ce même lien.',
-        '',
-        '🎁 **Récompenses :**',
-        '✅ **10 votes = 2 500 € virtuels**',
-        '✅ **1 avis = 10 000 € virtuels**',
-        '',
-        '🙏 Merci pour votre soutien, et bon jeu à tous !'
-      ].join('\n');
-      const payload={embeds:[{title:'🗳️ TOP-SERVEURS — VOTE DAYZ',description,color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}};
-      const posted=existing?await existing.edit(payload):await ch.send(payload);
-      console.log('Legacy DayZ Top-Serveurs vote panel posted '+posted.id);
-    }catch(e){console.warn('Legacy DayZ Top-Serveurs panel failed',e.code||e.message)}
-    finally{legacyDayzVoteBusy=false}
-  }
-  legacyDayzVotePanel();setInterval(legacyDayzVotePanel,10*60*1000).unref();
-
   require('./shared/dayz-status-panel').start({client,loadDb});
   (async()=>{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
