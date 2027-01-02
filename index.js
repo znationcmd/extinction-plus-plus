@@ -51,6 +51,8 @@ async function loadDb() {
   return secureStore.ensureSaasDb(await appStore.read(dbPath,base));
 }
 async function saveDb(db) { await appStore.write(dbPath,db); }
+const multiGameRP=require('./shared/rp-multigame-discord.cjs').create({loadDb,appStore});
+client.once('clientReady',()=>multiGameRP.register(client).catch(e=>console.warn('RSS RP MULTIGAME registration',e.code||e.name)));
 function getGuild(db, guildId, guildName='') {
   db.guilds = db.guilds || {};
   db.guilds[guildId] = db.guilds[guildId] || { id:guildId, name:guildName, channels:{}, roles:{}, servers:[], shop:[], theme:{} };
@@ -276,6 +278,7 @@ client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(mes
 client.on('raw',packet=>{if(packet?.t==='INTERACTION_CREATE'){const d=packet.d||{};console.info('RSS GATEWAY INTERACTION '+JSON.stringify({type:d.type,applicationId:d.application_id,customId:String(d.data?.custom_id||'').slice(0,100),channelId:d.channel_id,guildId:d.guild_id}));}});
 client.on('interactionCreate', async interaction => {
   try {
+    if(await multiGameRP.handle(interaction))return;
     if(await recruitment.handle(interaction,client))return;
     if(interaction.isButton()&&interaction.channelId==='1508416117788639272')console.info('DAYZ BUTTON ROUTE '+JSON.stringify({customId:String(interaction.customId||'').slice(0,100),applicationId:interaction.applicationId,botId:client.user?.id,channelId:interaction.channelId,guildId:interaction.guildId}));
     if(await require('./shared/dayz-birthdays.cjs').handle(interaction,client,appStore))return;
