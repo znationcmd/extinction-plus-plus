@@ -12,6 +12,7 @@ const rcon = require('./rcon-tools');
 const panel = require('../dashboard/lib/panel-api.cjs');
 const jobs = require('../dashboard/lib/bot-jobs.cjs');
 const targets=require('./cmd-dayz-positions.cjs');
+const roster=require('./whitelist-roster.cjs');
 const CHANNEL = '1508416117788639272';
 const TITLE='☣️ CMD EXTINCTION — STATUT DAYZ';
 const PREFIX='cmd-dayz-status:';
@@ -37,6 +38,11 @@ function servers(db,gid){
  return [...map.values()].sort((a,b)=>String(a.map||a.name).localeCompare(String(b.map||b.name),'fr'));
 }
 function isAuthorized(i){return i.guildId===guildId()&&i.channelId===CHANNEL&&staff(i.guild,i.member,i.user?.id);}
+function canViewWhitelist(i,db){
+ if(i.guildId!==guildId()||i.guild?.id!==i.guildId||i.channelId!==CHANNEL||!i.member)return false;
+ const cfg=db.guilds?.[i.guildId];
+ return isAuthorized(i)||i.memberPermissions?.has?.(P.ManageGuild)===true||require('../dashboard/lib/faction-fiche.cjs').staffRoles(cfg,i.guildId).some(id=>i.member.roles?.cache?.has?.(id)===true||Array.isArray(i.member.roles)&&i.member.roles.includes(id));
+}
 function validInt(v,max=10000){if(v===null||v===undefined||v==='')return null;const n=Number(v);return Number.isInteger(n)&&n>=0&&n<=max?n:null;}
 function normalizeStatus(v){
  const s=String(v||'').toLowerCase();
@@ -134,7 +140,7 @@ function payload(rows){
 
   const map=targets.target(r.s)?.key||String(r.s.map||'DayZ');
   parts.push({type:14,divider:true,spacing:1},{type:10,content:'**'+map.toUpperCase()+'** · '+names[r.status]+'\n👥 **'+player+'** joueurs  ·  📶 **'+ping+'**\n🧠 RAM : **'+(r.ram??'Indisponible')+'** · ⚙️ CPU : **'+(r.cpu??'Indisponible')+'**'});
-  parts.push({type:1,components:[{type:2,style:4,label:'Redémarrer',emoji:{name:'🔄'},custom_id:PREFIX+'restart:'+String(r.s.id),disabled:!r.canRestart}]});
+  parts.push({type:1,components:[{type:2,style:4,label:'Redémarrer',emoji:{name:'🔄'},custom_id:PREFIX+'restart:'+String(r.s.id),disabled:!r.canRestart},{type:2,style:1,label:'Whitelist',emoji:{name:'👥'},custom_id:PREFIX+'whitelist:'+String(r.s.id)}]});
  }
  if(!rows.length)parts.push({type:10,content:'Aucun des deux serveurs PlayStation n’est actuellement lié.'});
  parts.push({type:14,divider:true,spacing:1},{type:10,content:'-# Actualisation 60 s · A2S · <t:'+Math.floor(Date.now()/1000)+':R>'});
@@ -213,6 +219,10 @@ async function publish(client,loadDb){
   const verified=await client.rest.get(route+'/'+messageId);
   console.info('DAYZ PANEL AUTHOR '+JSON.stringify({messageId,authorId:verified.author?.id,applicationId:verified.application_id||null,botUserId:client.user?.id,authorMatchesBot:verified.author?.id===client.user?.id}));
   console.log('DAYZ CHART VERIFY attachments='+JSON.stringify((verified.attachments||[]).map(a=>({filename:a.filename,size:a.size})))+' media='+JSON.stringify(verified.components||[]).includes('dayz-nasdara.png')&&JSON.stringify(verified.components||[]).includes('dayz-sakhal.png'));if(!(verified.flags&32768)||!JSON.stringify(verified.components).includes('ÉTAT DES SERVEURS DAYZ'))throw Error('Panneau non confirmé.');
+  const paired=(verified.components||[]).flatMap(c=>c.components||[]).filter(c=>c.type===1&&c.components?.some(b=>b.custom_id?.startsWith(PREFIX+'restart:'))&&c.components?.some(b=>b.custom_id?.startsWith(PREFIX+'whitelist:'))).length;
+  if(paired!==Math.min(visible.length,2))throw Error('Boutons whitelist non confirmés.');
+  if(!lastSuccess)console.log('DAYZ WHITELIST BUTTONS VERIFIED channel='+channel.id+' message='+messageId+' paired='+paired);
+
   if(!verified.pinned)await channel.messages.fetch(messageId).then(m=>m.pin()).catch(()=>{});
   if(!lastSuccess)console.log('DAYZ STATUS V2 publié et vérifié dans '+channel.id+' / '+messageId+' ; serveurs='+visible.map(r=>String(r.s.map||r.s.name)+':'+r.status+' joueurs='+String(r.players)+'/'+String(r.slots)+' ping='+String(r.ping)).join(',')+' ; ping_mesure='+visible.filter(r=>r.ping!==null).length+' ; restart_disponible='+visible.filter(r=>r.canRestart).length);
   lastSuccess=Date.now();
@@ -242,8 +252,20 @@ async function handle(i,{client,loadDb}){
  const id=String(i.customId||'');if(!id.startsWith(PREFIX))return false;
  // Acknowledge before any permission checks or database work: Discord's deadline is 3 seconds.
  if(i.isButton())await i.deferReply({ephemeral:true});
- console.info('DAYZ RESTART BUTTON ACK '+id.split(':')[1]+' guild='+String(i.guildId||'')+' channel='+String(i.channelId||''));
+ console.info('DAYZ STATUS BUTTON ACK '+id.split(':')[1]+' guild='+String(i.guildId||'')+' channel='+String(i.channelId||''));
  if(i.guildId!==guildId()||i.channelId!==CHANNEL){await i.editReply('Salon non autorisé.');return true;}
+ if(i.isButton()&&id.startsWith(PREFIX+'whitelist:')){
+  try{
+   const db=await loadDb();
+   if(!canViewWhitelist(i,db)){await i.editReply('🔒 Liste whitelist réservée au staff de CMD EXTINCTION.');return true;}
+   const s=servers(db,i.guildId).find(s=>String(s.id)===id.slice((PREFIX+'whitelist:').length));
+   if(!s){await i.editReply('Serveur introuvable ou non lié.');return true;}
+   const list=await roster.read({db,server:s,guildId:i.guildId});
+   await i.editReply(roster.format(list));
+   console.log('DAYZ WHITELIST READ verified map='+list.map+' count='+list.names.length+' active='+list.active);
+  }catch(e){const limited=e?.status===429||e?.code===429;console.warn('DAYZ WHITELIST READ unavailable code='+(e?.status||e?.code||e?.name||'unknown'));await i.editReply(limited?'⏳ Nitrado limite temporairement les requêtes. Réessaie dans quelques instants.':'⚠️ Liste Nitrado non disponible ou non vérifiée. Aucune liste estimée n’est affichée.');}
+  return true;
+ }
  if(!isAuthorized(i)){await i.editReply('🔒 Redémarrage réservé aux administrateurs de CMD EXTINCTION.');return true;}
  if(id.startsWith(PREFIX+'restart:')&&i.isButton()){
   const db=await loadDb(), s=servers(db,i.guildId).find(s=>String(s.id)===id.slice((PREFIX+'restart:').length));
@@ -267,6 +289,6 @@ async function handle(i,{client,loadDb}){
   }catch(e){await i.editReply({content:'❌ Demande non enregistrée : '+String(e.message).slice(0,200),components:[]});}
   return true;
  }
- await i.reply({ephemeral:true,content:'Commande inconnue.'});return true;
+ await i.editReply({content:'Commande inconnue.'});return true;
 }
-module.exports={queryPlayers,start,handle,staff,isDayz,servers,inspect,parseInfo,endpoint,normalizeStatus,visibleRows,payload,CHANNEL};
+module.exports={queryPlayers,start,handle,canViewWhitelist,staff,isDayz,servers,inspect,parseInfo,endpoint,normalizeStatus,visibleRows,payload,CHANNEL};
