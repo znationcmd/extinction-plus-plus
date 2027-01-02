@@ -55,6 +55,7 @@ async function saveDb(db) { await appStore.write(dbPath,db); }
 client.once('clientReady',()=>{setTimeout(async()=>{try{const g=String(process.env.GUILD_ID||'');if(g!=='1389518899107856405')return;const db=await loadDb(),inv=require('./dashboard/lib/server-inventory.cjs'),v=inv.display(db,g,{includeLegacySources:true}),linked=v.servers.filter(s=>inv.verifiedSakhal(s,g));console.info('SAKHAL INVENTORY '+JSON.stringify({linked:linked.length,legacyHidden:v.archivedCount,serviceVerified:linked.some(s=>String(s.nitradoServiceId||s.nitradoId)==='20210143'),adm:linked.map(s=>inv.liveAdm(db,g,s)?.status||'notYetRead')}));}catch(e){console.warn('SAKHAL INVENTORY audit unavailable',e.code||e.name);}},12000).unref();});
 const multiGameRP=require('./shared/rp-multigame-discord.cjs').create({loadDb,appStore});
 client.once('clientReady',()=>multiGameRP.register(client).catch(e=>console.warn('RSS RP MULTIGAME registration',e.code||e.name)));
+client.once('clientReady',()=>require('./shared/event-channels.cjs').register(client).catch(e=>console.warn('RSS event channels registration:',e.message)));
 function getGuild(db, guildId, guildName='') {
   db.guilds = db.guilds || {};
   db.guilds[guildId] = db.guilds[guildId] || { id:guildId, name:guildName, channels:{}, roles:{}, servers:[], shop:[], theme:{} };
@@ -280,6 +281,7 @@ client.on('messageCreate',message=>require('./shared/rss-tickets').onMessage(mes
 client.on('raw',packet=>{if(packet?.t==='INTERACTION_CREATE'){const d=packet.d||{};console.info('RSS GATEWAY INTERACTION '+JSON.stringify({type:d.type,applicationId:d.application_id,customId:String(d.data?.custom_id||'').slice(0,100),channelId:d.channel_id,guildId:d.guild_id}));}});
 client.on('interactionCreate', async interaction => {
   try {
+    if(await require('./shared/event-channels.cjs').handle(interaction,{loadDb,saveDb}))return;
     if(await multiGameRP.handle(interaction))return;
     if(await recruitment.handle(interaction,client))return;
     if(interaction.isButton()&&interaction.channelId==='1508416117788639272')console.info('DAYZ BUTTON ROUTE '+JSON.stringify({customId:String(interaction.customId||'').slice(0,100),applicationId:interaction.applicationId,botId:client.user?.id,channelId:interaction.channelId,guildId:interaction.guildId}));
