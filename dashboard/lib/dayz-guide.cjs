@@ -6,4 +6,5 @@ for(const [mapId,items] of Object.entries(require('./dayz-all-items.json').items
  old.maps.push(mapId);old.nominals[mapId]=item.nominal;merged.set(item.name,old);
 }
 const items=[...merged.values()],materials=/^(Firewood|WoodenPlank|WoodenStick|ShortWoodenStick|SmallStone|Stone|MetalPlate|MetalWire|BarbedWire|Bark_Birch|Bark_Oak|OakBark|BirchBark|PlantMaterial|Rope|Rag|Nail|NailBox|GardenLime|.*Seeds(?:Pack)?)$/;
-module.exports={version:'Classes vanilla Bohemia Interactive (ADPL-SA), images liées au wiki pour les correspondances exactes. Modèles sans images.',licenseUrl:'/dayz-image-license.txt',items,resources:items.filter(i=>materials.test(i.name)).map(i=>({...i,kind:'resource'})),models:Object.entries(catalog.buildingCategories).map(([name,categories])=>({id:name,name,categories,kind:'building'}))};
+module.exports={recipes:require('./dayz-recipes.cjs'),recipeLicenseUrl:'/dayz-recipes-license.txt',version:'Classes vanilla Bohemia Interactive (ADPL-SA), images liées au wiki pour les correspondances exactes. Modèles sans images.',licenseUrl:'/dayz-image-license.txt',items,resources:items.filter(i=>materials.test(i.name)).map(i=>({...i,kind:'resource'})),models:Object.entries(catalog.buildingCategories).map(([name,categories])=>({id:name,name,categories,kind:'building'}))};
+

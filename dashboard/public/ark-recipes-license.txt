@@ -6,3 +6,10 @@ Factual recipe summaries and French labels adapted for Extinction++ RSS.
 Community wiki content: CC BY-NC-SA 3.0, https://creativecommons.org/licenses/by-nc-sa/3.0/
 ARK and its assets belong to their respective owners. Noncommercial guide.
 This is a partial, attributed catalogue, not a live or complete database.
+
+
+Image references (no local image copies): https://ark.wiki.gg/wiki/Category:Resource_icons
+https://ark.wiki.gg/wiki/Category:Consumable_icons
+https://ark.wiki.gg/wiki/Category:Aberration_icons
+Each illustration links to its individual file page. Game artwork remains subject to its own rights and usage terms.
+Additional recipe source pages are linked on individual records. Catalog is partial; server mods may differ.
