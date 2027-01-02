@@ -15,6 +15,7 @@ const games = [
 ];
 
 const commands = [
+  require('./shared/rp-multigame-discord.cjs').command(),
   ...require('./shared/radio').commands(),
   ...require('./shared/nasdara').commands(),
   ...require('./shared/community-commands').commands(),
