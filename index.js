@@ -225,7 +225,7 @@ client.once('clientReady', () => {
           if(!batch?.size)break;
           for(const message of batch.values()){
             const relevant=message.id==='1587553698945437840'||message.author?.id===client.user.id&&message.embeds?.some(e=>e.title===title);
-            for(const attachment of message.attachments.values())if(attachment.id==='1587553698945437840'||/^(dayz-vote|dayz|vote)\\.(png|jpe?g|webp|gif)$/i.test(attachment.name||'')||relevant&&/^image\\//.test(attachment.contentType||''))candidates.push(attachment.url);
+            for(const attachment of message.attachments.values())if(attachment.id==='1587553698945437840'||String(attachment.name||'').toLowerCase().startsWith('dayz-vote.')||String(attachment.name||'').toLowerCase().startsWith('vote.')||relevant&&String(attachment.contentType||'').startsWith('image/'))candidates.push(attachment.url);
           }
           before=batch.last()?.id;
           if(batch.size<100)break;
