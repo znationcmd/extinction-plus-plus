@@ -51,6 +51,8 @@ async function loadDb() {
   return secureStore.ensureSaasDb(await appStore.read(dbPath,base));
 }
 async function saveDb(db) { await appStore.write(dbPath,db); }
+// Read-only audit: verify the exact historical Sakhal seed does not mask the linked service.
+client.once('clientReady',()=>{setTimeout(async()=>{try{const g=String(process.env.GUILD_ID||'');if(g!=='1389518899107856405')return;const db=await loadDb(),inv=require('./dashboard/lib/server-inventory.cjs'),v=inv.display(db,g,{includeLegacySources:true}),linked=v.servers.filter(s=>inv.verifiedSakhal(s,g));console.info('SAKHAL INVENTORY '+JSON.stringify({linked:linked.length,legacyHidden:v.archivedCount,serviceVerified:linked.some(s=>String(s.nitradoServiceId||s.nitradoId)==='20210143'),adm:linked.map(s=>inv.liveAdm(db,g,s)?.status||'notYetRead')}));}catch(e){console.warn('SAKHAL INVENTORY audit unavailable',e.code||e.name);}},12000).unref();});
 const multiGameRP=require('./shared/rp-multigame-discord.cjs').create({loadDb,appStore});
 client.once('clientReady',()=>multiGameRP.register(client).catch(e=>console.warn('RSS RP MULTIGAME registration',e.code||e.name)));
 function getGuild(db, guildId, guildName='') {
