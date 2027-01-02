@@ -218,6 +218,18 @@ client.once('clientReady', () => {
       if(!image){
         const source=await ch.messages.fetch('1587553698945437840').catch(()=>null);
         const candidates=[...(source?[...source.attachments.values()].map(a=>a.url):[]),...(source?source.embeds.map(e=>e.image?.url):[]),...(existing?[...existing.attachments.values()].map(a=>a.url):[])].filter(Boolean);
+        // Older posts may still hold the original image after the source message disappears.
+        let before;
+        for(let page=0;page<10;page++){
+          const batch=await ch.messages.fetch({limit:100,...(before?{before}:{})}).catch(()=>null);
+          if(!batch?.size)break;
+          for(const message of batch.values()){
+            const relevant=message.id==='1587553698945437840'||message.author?.id===client.user.id&&message.embeds?.some(e=>e.title===title);
+            for(const attachment of message.attachments.values())if(attachment.id==='1587553698945437840'||/^(dayz-vote|dayz|vote)\\.(png|jpe?g|webp|gif)$/i.test(attachment.name||'')||relevant&&/^image\\//.test(attachment.contentType||''))candidates.push(attachment.url);
+          }
+          before=batch.last()?.id;
+          if(batch.size<100)break;
+        }
         for(const u of candidates){try{const res=await fetch(u,{signal:AbortSignal.timeout(12000)});if(res.ok){const buf=Buffer.from(await res.arrayBuffer());if(buf.length>0&&buf.length<=8*1024*1024){image=buf;break;}}}catch{}}
         if(image){try{fs.mkdirSync(voteAssetDir,{recursive:true});fs.writeFileSync(voteAssetPath,image);console.log('CMD DayZ vote artwork archived',voteAssetPath);}catch(e){console.warn('CMD DayZ vote archive write',e.code||e.message);}}
       }
