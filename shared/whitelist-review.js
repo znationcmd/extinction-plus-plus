@@ -1,6 +1,7 @@
 'use strict';
 const rcon=require('./rcon-tools'),pos=require('./cmd-dayz-positions.cjs');
 const {createHash}=require('node:crypto');
+const {STAFF_CHANNEL,isReviewCard}=require('./whitelist-routing.cjs');
 const active=new Set();
 const gameConfirmed=row=>['approved_nitrado','approved_file'].includes(row.status)&&!!row.gameSyncedAt;
 const isSakhal=server=>server?.whitelistEnabled&&server.game==='dayz_ps'&&pos.target(server)?.key==='sakhal';
@@ -28,14 +29,15 @@ async function notify({guild,db,row,server,saveDb,decision}){
    catch(e){console.warn('RSS whitelist DM failed map='+mapName+' code='+(e?.code||e?.name||'unknown'));}
   }
  }
- const channelId=server?.rssDayzFeeds?.whitelistChannelId;if(!channelId)return;
+ const channelId=guild.id===String(process.env.GUILD_ID||'')&&['sakhal','nasdara'].includes(pos.target(server)?.key)?STAFF_CHANNEL:server?.rssDayzFeeds?.whitelistChannelId;if(!channelId)return;
  try{
   const ch=await guild.channels.fetch(channelId);if(ch?.guildId!==guild.id||!ch.isTextBased())return;
   const title=row.status==='rejected'?'❌ Whitelist refusée':confirmed?'✅ Whitelist : inscription jeu vérifiée':'🟡 Whitelist : Discord validé, jeu non confirmé';
   const payload={embeds:[{title,description:'Joueur Discord : <@'+row.userId+'>\nCarte : '+mapName, color:row.status==='rejected'?0xC44A4A:confirmed?0x247765:0xD6A444}],components:[],allowedMentions:{parse:[]}};
   // Correct the original pending card if we can identify its exact request ID.
   const messages=await ch.messages.fetch({limit:100}).catch(()=>null);
-  const original=messages?.find(m=>m.author?.id===guild.client.user.id&&m.components?.some(a=>a.components?.some(c=>c.customId==='rsswlreview:approve:'+row.id||c.customId==='rsswlreview:reject:'+row.id)));
+  const direct=row.staffChannelId===STAFF_CHANNEL&&row.staffMessageId?await ch.messages.fetch(row.staffMessageId).catch(()=>null):null;
+  const original=direct?.author?.id===guild.client.user.id?direct:messages?.find(m=>isReviewCard(m,guild.client.user.id,row));
   if(original)await original.edit(payload);
   else if(!row.whitelistResultPostedAt){await ch.send({...payload,nonce:nonce(row,'result'),enforceNonce:true});}
   row.whitelistResultPostedAt=new Date().toISOString();await saveDb(db);
