@@ -57,6 +57,25 @@ client.once('clientReady',()=>{setTimeout(async()=>{try{const g=String(process.e
 const multiGameRP=require('./shared/rp-multigame-discord.cjs').create({loadDb,appStore});
 client.once('clientReady',()=>multiGameRP.register(client).catch(e=>console.warn('RSS RP MULTIGAME registration',e.code||e.name)));
 client.once('clientReady',()=>require('./shared/event-channels.cjs').register(client).catch(e=>console.warn('RSS event channels registration:',e.message)));
+client.once('clientReady',async()=>{
+ try{
+  const db=await loadDb();
+  for(const [guildId,entry] of Object.entries(db.guilds||{})){
+   const id=entry?.eventChannels?.killfeed;
+   if(!/^\\d{15,22}$/.test(String(id||'')))continue;
+   const key='killfeedTest20270102';
+   if(entry[key])continue;
+   try{
+    const ch=await client.channels.fetch(id).catch(()=>null);
+    if(!ch?.isTextBased()||ch.guildId!==guildId)continue;
+    const m=await ch.send({embeds:[{title:'☠️ KILLFEED — TEST EXTINCTION++ RSS',color:0x8138c9,description:'🧪 **SIMULATION** — aucune élimination réelle.\\nVictime : Survivant test\\nCause : simulation',footer:{text:'EXTINCTION++ RSS • Test de publication'},timestamp:new Date().toISOString()}],allowedMentions:{parse:[]}});
+    const latest=await loadDb();latest.guilds||={};latest.guilds[guildId]||={};latest.guilds[guildId][key]=m.id;await saveDb(latest);
+    console.log('RSS KILLFEED TEST PUBLISHED '+guildId+' '+m.id);
+   }catch(e){console.warn('RSS killfeed test failed '+guildId+' '+(e.code||e.message));}
+  }
+ }catch(e){console.warn('RSS killfeed test runner '+e.message);}
+});
+
 function getGuild(db, guildId, guildName='') {
   db.guilds = db.guilds || {};
   db.guilds[guildId] = db.guilds[guildId] || { id:guildId, name:guildName, channels:{}, roles:{}, servers:[], shop:[], theme:{} };
