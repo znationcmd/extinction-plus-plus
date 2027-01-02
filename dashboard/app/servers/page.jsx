@@ -1,3 +1,4 @@
+import HostWizard from '../../components/HostWizard';
 import SetupGuide from '../../components/SetupGuide';
 import ServerImageEditor from '../../components/ServerImageEditor';
 import ServerActions from '../../components/ServerActions';
@@ -14,7 +15,7 @@ export default async function Servers() {
 
   return (
     <Shell>
-      <h2 className="mb-6 text-4xl font-black">Serveurs</h2><a href="/owner-config#dayz-platforms" className="btn bg-white/10 mb-4">Modifier mes plateformes et cartes DayZ</a><SetupGuide/>
+      <h2 className="mb-6 text-4xl font-black">Serveurs</h2><a href="/owner-config#dayz-platforms" className="btn bg-white/10 mb-4">Modifier mes plateformes et cartes DayZ</a><SetupGuide/><HostWizard/>
 
       <div className="card mb-6">
         <h3 className="text-2xl font-black">Serveurs ajoutés depuis Discord</h3>
