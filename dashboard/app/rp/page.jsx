@@ -1,3 +1,4 @@
+import MultiGameRP from '../../components/MultiGameRP';
 import ModuleEditor from '../../components/ModuleEditor';
 import Shell from '../../components/Shell';
 import { readPageDb as readDb } from '../../lib/db';
@@ -10,6 +11,8 @@ export default async function RpPage() {
   return (
     <Shell>
       <h2 className="mb-6 text-4xl font-black">Système RP</h2>
+      <MultiGameRP />
+      <h3 className="mt-8 mb-4 text-2xl font-black">RP DayZ historique</h3>
       <div className="grid gap-5 md:grid-cols-3">
         <div className="card"><h3 className="text-2xl font-black">Métiers</h3><p>Police, SAMU, Pompiers, Justice, Gouvernement, Entreprises.</p></div>
         <div className="card"><h3 className="text-2xl font-black">Économie RP</h3><p>Salaires, taxes, amendes, licences, banque et transactions.</p></div>
