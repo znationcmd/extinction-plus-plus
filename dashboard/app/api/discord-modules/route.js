@@ -7,6 +7,7 @@ const cleanText=(v,max=4000)=>typeof v==='string'?v.slice(0,max):'';
 
 function keyFrom(req){
   const key=new URL(req.url).searchParams.get('key')||'';
+  if(key==='recurring')throw Object.assign(new Error('Utilise la rubrique Messages récurrents.'),{status:400});
   if(!allowed.test(key))throw Object.assign(new Error('Module invalide.'),{status:400});
   return key;
 }

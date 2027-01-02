@@ -37,6 +37,15 @@ client.once('clientReady',()=>{publishOfficialPortal(client).catch(e=>console.wa
 const dbPath = path.resolve(__dirname, config.DATABASE_PATH || '../shared/database.json');
 
 const appStore = require('./dashboard/lib/app-store.cjs');
+const recurringModule=require('./dashboard/lib/recurring-messages.cjs');
+const recurringStore=recurringModule.createStore({query:async(sql,args)=>(await appStore.ready()).query(sql,args)});
+const recurringTick=recurringModule.createRunner(recurringStore);
+let recurringTimer;
+client.once('clientReady',()=>{
+ const tick=()=>recurringTick(client).catch(e=>console.warn('RSS recurring messages:',e.code||e.name));
+ tick();recurringTimer=setInterval(tick,15000);recurringTimer.unref();
+});
+client.once('invalidated',()=>clearInterval(recurringTimer));
 const recruitment = require('./shared/recruitment.cjs').createRecruitment({key:'dayz',game:'DAYZ',publicId:'1501507710116429854',staffId:'1588299616930103306',roleId:'1413542403163426898',announceId:'1482992521809362975',query:async(sql,args)=>(await appStore.ready()).query(sql,args)});
 process.env.APP_STORE_SEED = 'bot';
 // Retention is isolated from Discord publication and existing application state.

@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import {
   Map,ShoppingCart,Skull,Shield,Settings,Palette,Trophy,ClipboardList,Home,Menu,
   PackageCheck,Siren,Search,BriefcaseBusiness,BarChart3,Coins,Plug,Brain,Ticket,
-  Tags,Cloud,KeyRound,Radio,RefreshCw
+  Tags,Cloud,KeyRound,Radio,RefreshCw,CalendarDays
 } from 'lucide-react';
 
 export const links = [
@@ -75,7 +75,7 @@ export const links = [
   ['/discord-module/embeds', 'Embeds', Radio],
   ['/discord-module/snippets', 'Snippets', ClipboardList],
   ['/discord-module/social', 'Notifications sociales', Radio],
-  ['/discord-module/recurring', 'Messages récurrents', RefreshCw],
+  ['/discord-module/recurring', 'Messages récurrents', CalendarDays],
   ['/discord-module/statschannels', 'Salons de statistiques', BarChart3],
   ['/discord-module/counters', 'Compteurs', BarChart3],
   ['/discord-module/birthdays', 'Anniversaires', Trophy],
