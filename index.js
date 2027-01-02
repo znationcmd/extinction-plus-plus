@@ -258,6 +258,26 @@ client.once('clientReady', () => {
     }catch(e){console.warn('CMD DayZ vote panel failed',e.code||e.message)}finally{cmdDayzVoteBusy=false}
   }
   cmdDayzVotePanel();setInterval(cmdDayzVotePanel,60000).unref();
+  // Separate official Top-Serveurs DayZ announcement. Never replace CMD TOP SERVEUR.
+  let legacyDayzVoteBusy=false;
+  async function legacyDayzVotePanel(){
+    if(legacyDayzVoteBusy)return;legacyDayzVoteBusy=true;
+    try{
+      const ch=await client.channels.fetch('1395147376393453630');
+      if(!ch?.messages?.fetch)return;
+      const title='📣 EXTINCTION DAYZ — VOTE TOP-SERVEURS';
+      const url='https://top-serveurs.net/dayz/vote/69be8e722394d';
+      const recent=await ch.messages.fetch({limit:100});
+      const existing=recent.find(m=>m.author?.id===client.user.id&&m.embeds?.some(e=>e.title===title));
+      if(existing)return; // Keep one stable message, never spam every minute.
+      const description='📢 **Soutenez le serveur Extinction !** 📢\\n\\nCi-dessous, vous trouverez un lien pour voter et laisser un avis sur notre serveur.\\n\\nChaque vote nous aide à gagner en visibilité et à agrandir notre communauté. C’est grâce à vous que le serveur peut continuer à évoluer !\\n\\n⏱️ Vous pouvez voter toutes les **2 heures**.\\n\\n🎁 **Récompenses :**\\n✅ **10 votes = 2 500 € virtuels**\\n✅ **1 avis = 10 000 € virtuels**\\n\\n🙏 Merci pour votre soutien, et bon jeu à tous !';
+      const posted=await ch.send({embeds:[{title,description,color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur Top-Serveurs DayZ',url}]}],allowedMentions:{parse:[]}});
+      console.log('Legacy DayZ Top-Serveurs vote panel posted '+posted.id);
+    }catch(e){console.warn('Legacy DayZ Top-Serveurs panel failed',e.code||e.message)}
+    finally{legacyDayzVoteBusy=false}
+  }
+  legacyDayzVotePanel();setInterval(legacyDayzVotePanel,10*60*1000).unref();
+
   require('./shared/dayz-status-panel').start({client,loadDb});
   (async()=>{
    const g=String(process.env.GUILD_ID||'');if(!g)return;
