@@ -216,6 +216,24 @@ client.once('clientReady', () => {
       let image=null;
       try{if(fs.existsSync(voteAssetPath)){const saved=fs.readFileSync(voteAssetPath);if(saved.length>0&&saved.length<=8*1024*1024)image=saved;}}catch(e){console.warn('CMD DayZ vote archive read',e.code||e.message);}
       if(!image){
+        // Recover previously archived artwork from PostgreSQL before querying deleted Discord messages.
+        try{
+          const pool=await require('./dashboard/lib/bot-jobs.cjs').ready();
+          const exists=await pool.query("SELECT to_regclass('public.cmd_artwork_archive') AS name");
+          if(exists.rows[0]?.name){
+            const saved=await pool.query('SELECT source_id,mime,image FROM cmd_artwork_archive WHERE source_id=$1',['1587553698945437840']);
+            const bytes=saved.rows[0]?.image;
+            if(bytes&&bytes.length>1000&&bytes.length<=8*1024*1024){
+              image=Buffer.from(bytes);
+              fs.mkdirSync(voteAssetDir,{recursive:true});
+              const tmp=voteAssetPath+'.tmp';fs.writeFileSync(tmp,image);fs.renameSync(tmp,voteAssetPath);
+              if(!fs.readFileSync(voteAssetPath).equals(image))throw Error('archive volume verification failed');
+              console.log('CMD DayZ vote recovered from PostgreSQL and verified on volume bytes='+image.length);
+            }else console.log('CMD DayZ vote PostgreSQL archive checked; source image absent');
+          }else console.log('CMD DayZ vote PostgreSQL artwork archive table absent');
+        }catch(e){console.warn('CMD DayZ vote PostgreSQL recovery',e.code||e.message);}
+      }
+      if(!image){
         const source=await ch.messages.fetch('1587553698945437840').catch(()=>null);
         const candidates=[...(source?[...source.attachments.values()].map(a=>a.url):[]),...(source?source.embeds.map(e=>e.image?.url):[]),...(existing?[...existing.attachments.values()].map(a=>a.url):[])].filter(Boolean);
         // Older posts may still hold the original image after the source message disappears.
