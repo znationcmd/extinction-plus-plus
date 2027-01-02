@@ -282,7 +282,7 @@ client.once('clientReady', () => {
         '✅ 1 avis : **10 000 € virtuels**',
         '',
         '🙏 Merci pour votre soutien et bon jeu à tous !'
-      ].join('\\n');
+      ].join('\n');
       const payload={embeds:[{title:'🗳️ TOP-SERVEURS — VOTE DAYZ',description,color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'Voter sur Top-Serveurs DayZ',url}]}],allowedMentions:{parse:[]}};
       const posted=existing?await existing.edit(payload):await ch.send(payload);
       console.log('Legacy DayZ Top-Serveurs vote panel posted '+posted.id);
