@@ -39,4 +39,4 @@ const recipes=[
  recipe('electronics','Électronique','Fabricateur',1,[alternate(['Perles de silice','Silicate'],3),simple('Lingot de métal',1)]),
  recipe('polymer','Polymère','Fabricateur',1,[simple('Obsidienne',2),simple('Ciment',2)])
 ];
-module.exports={version:'Ressources et recettes vanilla de référence (ASE/ASA). Catalogue partiel : variantes, mods et bonus serveur peuvent modifier les coûts.',recipes,items,resources:items,sourceUrl:'https://ark.wiki.gg/',licenseUrl:'/ark-recipes-license.txt'};
+module.exports=require('./ark-reference.cjs').extend({version:'Ressources et recettes vanilla de référence (ASE/ASA). Catalogue partiel : variantes, mods et bonus serveur peuvent modifier les coûts.',recipes,items,resources:items,sourceUrl:'https://ark.wiki.gg/',licenseUrl:'/ark-recipes-license.txt'});

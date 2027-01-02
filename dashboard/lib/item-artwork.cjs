@@ -7,7 +7,7 @@ function safeUrl(value){
 }
 function art(entry){
  const imageUrl=safeUrl(entry?.imageUrl);
- return imageUrl?{imageUrl,imageSourceUrl:safeUrl(entry.imageSourceUrl)||safeUrl(entry.sourceUrl)||imageUrl}:null;
+ return imageUrl?{imageUrl,imageSourceUrl:safeUrl(entry.imageSourceUrl)||safeUrl(entry.sourceUrl)||imageUrl,...(safeUrl(entry.imageFallbackUrl)?{imageFallbackUrl:safeUrl(entry.imageFallbackUrl)}:{})}:null;
 }
 function index(data){
  const names=new Map(),ids=new Map();

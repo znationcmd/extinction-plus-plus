@@ -13,3 +13,5 @@ https://ark.wiki.gg/wiki/Category:Consumable_icons
 https://ark.wiki.gg/wiki/Category:Aberration_icons
 Each illustration links to its individual file page. Game artwork remains subject to its own rights and usage terms.
 Additional recipe source pages are linked on individual records. Catalog is partial; server mods may differ.
+
+Index de recettes ASA étendu : données factuelles adaptées du snapshot publié par mlnima/ark-xp-calculator, fichier src/data/crafting.json (19 octobre 2026), https://github.com/mlnima/ark-xp-calculator/blob/c71f2f224d54fea966d358fd7efb0bd8ba0dd083/src/data/crafting.json ; provenance : https://ark.wiki.gg/. Wiki et données dérivées CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/. Seuls noms, quantités et stations ont été retenus et adaptés ; chaque recette pointe vers sa fiche source. Rendements non fournis laissés indéterminés. Usage du guide non commercial ; autorisation distincte nécessaire pour une exploitation commerciale des contenus sous cette licence.

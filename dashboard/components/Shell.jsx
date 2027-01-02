@@ -23,6 +23,9 @@ export const links = [
   ['/explorer/conan', 'Guide Conan Exiles', Search],
   ['/explorer/aniimo', 'Aniimo & ressources', Search],
   ['/explorer/dayz', 'Loot DayZ', Search],
+  ['/explorer/arma', 'Arma Reforger', Search],
+  ['/explorer/7dtd', '7 Days to Die', Search],
+  ['/explorer/rust', 'Rust', Search],
   ['/atlas-admin', 'Gérer les emplacements', Map],
   ['/groups', 'Groupes de joueurs', Map],
   ['/install', 'Installer l’application', Home],
@@ -93,7 +96,7 @@ const groups = [
   ['COMMUNICATION',['/tickets','/radio','/bunker-nasdas','/operations','/discord-module/giveaways','/discord-module/polls','/discord-module/embeds','/discord-module/snippets','/discord-module/social','/discord-module/recurring','/discord-module/statschannels','/discord-module/counters']],
   ['COMMUNAUTÉ',['/rp','/shop','/guide-commandes','/shop-prices','/deliveries','/coupons','/stats','/discord-module/birthdays','/discord-module/customcommands','/discord-module/wordreactions','/discord-module/starboard','/discord-module/reactionroles']],
   ['SERVEURS & OUTILS',['/servers','/nitrado','/integrations','/maps','/dayz-mods','/dayz-tools','/file-validator','/atlas-admin']],
-  ['EXPLORATEURS',['/explorer/ark','/explorer/palworld','/explorer/conan','/explorer/aniimo','/explorer/dayz']],
+  ['EXPLORATEURS',['/explorer/ark','/explorer/palworld','/explorer/conan','/explorer/aniimo','/explorer/dayz','/explorer/arma','/explorer/7dtd','/explorer/rust']],
   ['RÉSEAU',['/premium','/top-servers','/plugins','/ai','/install']],
 ];
 
