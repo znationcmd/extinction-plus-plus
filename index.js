@@ -299,7 +299,7 @@ client.once('clientReady', () => {
       const ch=await client.channels.fetch('1395147376393453630');
       if(!ch?.messages?.fetch)return;
       const title='🗳️ TOP-SERVEURS — VOTE DAYZ';
-      const url='https://top-serveurs.net/dayz/vote/69be8e722394d';
+      const url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/0d72a228-7ad2-4fe9-9bb1-249076c5fcd9';
       const recent=await ch.messages.fetch({limit:100});
       const existing=recent.find(m=>m.author?.id===client.user.id&&m.embeds?.some(e=>e.title===title||e.title==='📣 EXTINCTION DAYZ — VOTE TOP-SERVEURS'));
       // Update the existing panel in place instead of adding another message.
@@ -307,7 +307,7 @@ client.once('clientReady', () => {
         '📢 **Soutenez le serveur Extinction !** 📢',
         '',
         'Ci-dessous, vous trouverez un lien pour voter et laisser un avis sur notre serveur :',
-        '🔗 https://top-serveurs.net/dayz/vote/69be8e722394d',
+        '🔗 **Votez sur CMD TOP SERVEUR avec le bouton ci-dessous.**',
         '',
         'Chaque vote nous aide à gagner en visibilité et à agrandir notre communauté.',
         'C’est grâce à vous que le serveur peut continuer à évoluer !',
@@ -320,7 +320,7 @@ client.once('clientReady', () => {
         '',
         '🙏 Merci pour votre soutien, et bon jeu à tous !'
       ].join('\n');
-      const payload={embeds:[{title:'🗳️ TOP-SERVEURS — VOTE DAYZ',description,color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'Voter sur Top-Serveurs DayZ',url}]}],allowedMentions:{parse:[]}};
+      const payload={embeds:[{title:'🗳️ TOP-SERVEURS — VOTE DAYZ',description,color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}};
       const posted=existing?await existing.edit(payload):await ch.send(payload);
       console.log('Legacy DayZ Top-Serveurs vote panel posted '+posted.id);
     }catch(e){console.warn('Legacy DayZ Top-Serveurs panel failed',e.code||e.message)}
