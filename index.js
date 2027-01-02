@@ -209,7 +209,7 @@ client.once('clientReady', () => {
       const url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/0d72a228-7ad2-4fe9-9bb1-249076c5fcd9';
       const recent=await ch.messages.fetch({limit:100});
       const existing=recent.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.title===title)&&m.components.some(row=>row.components.some(c=>c.url===url)));
-      if(existing&&existing.attachments.size&&Date.now()-existing.createdTimestamp<7200000)return;
+      if(existing&&Date.now()-existing.createdTimestamp<7200000)return;
       // Keep vote artwork on Railway's persistent volume, independent of Discord messages.
       const voteAssetDir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
       const voteAssetPath=path.join(voteAssetDir,'dayz-vote.png');
