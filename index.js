@@ -209,7 +209,7 @@ client.once('clientReady', () => {
       const url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/0d72a228-7ad2-4fe9-9bb1-249076c5fcd9';
       const recent=await ch.messages.fetch({limit:100});
       const existing=recent.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.title===title)&&m.components.some(row=>row.components.some(c=>c.url===url)));
-      if(existing&&Date.now()-existing.createdTimestamp<7200000)return;
+      // Always attempt image recovery, even when the existing text panel is recent.
       // Keep vote artwork on Railway's persistent volume, independent of Discord messages.
       const voteAssetDir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
       const voteAssetPath=path.join(voteAssetDir,'dayz-vote.png');
@@ -276,7 +276,7 @@ client.once('clientReady', () => {
           if(!batch?.size)break;
           for(const message of batch.values()){
             const relevant=message.id==='1587553698945437840'||message.author?.id===client.user.id&&message.embeds?.some(e=>e.title===title);
-            for(const attachment of message.attachments.values())if(attachment.id==='1587553698945437840'||String(attachment.name||'').toLowerCase().startsWith('dayz-vote.')||String(attachment.name||'').toLowerCase().startsWith('vote.')||relevant&&String(attachment.contentType||'').startsWith('image/'))candidates.push(attachment.url);
+            for(const attachment of message.attachments.values())if(attachment.id==='1588861276916813897'||attachment.id==='1587553698945437840'||String(attachment.name||'').toLowerCase().startsWith('dayz-vote.')||String(attachment.name||'').toLowerCase().startsWith('vote.')||relevant&&String(attachment.contentType||'').startsWith('image/'))candidates.push(attachment.url);
           }
           before=batch.last()?.id;
           if(batch.size<100)break;
@@ -285,9 +285,10 @@ client.once('clientReady', () => {
         if(image){try{fs.mkdirSync(voteAssetDir,{recursive:true});const tmp=voteAssetPath+'.tmp';fs.writeFileSync(tmp,image);fs.renameSync(tmp,voteAssetPath);const verified=fs.readFileSync(voteAssetPath);if(!verified.equals(image))throw Error('CMD DayZ vote archive verification failed');console.log('CMD DayZ vote artwork archived and verified',voteAssetPath);}catch(e){console.warn('CMD DayZ vote archive write',e.code||e.message);}}
       }
       if(!image)console.warn('CMD DayZ vote image unavailable; publishing text panel until artwork is recovered');
-      const posted=await ch.send({embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,...(image?{image:{url:'attachment://dayz-vote.png'}}:{})}],...(image?{files:[{attachment:image,name:'dayz-vote.png'}]}:{}),components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}});
-      if(existing)await existing.delete().catch(()=>{});
-      console.log('CMD DayZ vote panel posted '+posted.id);
+      const payload={embeds:[{title,description:'🚀 **NOUVEAUTÉ — EXCLUSIVITÉ CMD**\n\nDécouvrez CMD TOP SERVEUR, notre nouvelle plateforme de vote et de classement dédiée aux communautés gaming.\n\n⭐ Votez, soutenez votre serveur préféré, laissez vos avis et participez à son classement !\n\n🔥 Un vote toutes les 2 heures.',color:0x9b40e8,...(image?{image:{url:'attachment://dayz-vote.png'}}:{})}],...(image?{files:[{attachment:image,name:'dayz-vote.png'}]}:{}),components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur CMD TOP SERVEUR',url}]}],allowedMentions:{parse:[]}};
+      if(existing&&!image){console.warn('CMD DayZ vote original artwork still unavailable; preserving existing panel '+existing.id);return;}
+      const posted=existing?await existing.edit(payload):await ch.send(payload);
+      console.log('CMD DayZ vote panel updated '+posted.id+' image='+Boolean(image));
     }catch(e){console.warn('CMD DayZ vote panel failed',e.code||e.message)}finally{cmdDayzVoteBusy=false}
   }
   cmdDayzVotePanel();setInterval(cmdDayzVotePanel,60000).unref();
