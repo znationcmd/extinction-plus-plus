@@ -213,6 +213,39 @@ client.once('clientReady', () => {
       // Keep vote artwork on Railway's persistent volume, independent of Discord messages.
       const voteAssetDir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
       const voteAssetPath=path.join(voteAssetDir,'dayz-vote.png');
+      // Explicitly supplied original artwork message ID: recover before using any fallback.
+      const originalVoteMessageId='1588861276916813897';
+      try{
+        let original=await ch.messages.fetch(originalVoteMessageId).catch(()=>null);
+        if(!original){
+          const guild=ch.guild;
+          if(guild){
+            const channels=await guild.channels.fetch();
+            for(const candidate of channels.values()){
+              if(!candidate?.isTextBased?.()||candidate.id===ch.id||!candidate.messages?.fetch)continue;
+              original=await candidate.messages.fetch(originalVoteMessageId).catch(()=>null);
+              if(original)break;
+            }
+          }
+        }
+        if(original){
+          const urls=[...original.attachments.values()].filter(a=>String(a.contentType||'').startsWith('image/')||/\\.(png|jpe?g|webp|gif)$/i.test(a.name||'')).map(a=>a.url);
+          for(const embed of original.embeds||[])if(embed.image?.url)urls.push(embed.image.url);
+          for(const url of urls){
+            const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
+            if(!response.ok)continue;
+            const bytes=Buffer.from(await response.arrayBuffer());
+            const valid=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||bytes.subarray(0,3).toString('hex')==='ffd8ff'||bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP'||bytes.subarray(0,3).toString()==='GIF';
+            if(!valid||bytes.length<1000||bytes.length>8*1024*1024)continue;
+            fs.mkdirSync(voteAssetDir,{recursive:true});
+            const tmp=voteAssetPath+'.tmp';fs.writeFileSync(tmp,bytes);fs.renameSync(tmp,voteAssetPath);
+            if(!fs.readFileSync(voteAssetPath).equals(bytes))throw Error('original vote image failed verification');
+            const hash=require('crypto').createHash('sha256').update(bytes).digest('hex');
+            console.log('CMD DayZ ORIGINAL vote artwork archived and verified message='+originalVoteMessageId+' bytes='+bytes.length+' sha256='+hash);
+            break;
+          }
+        }else console.warn('CMD DayZ original vote message inaccessible id='+originalVoteMessageId);
+      }catch(e){console.warn('CMD DayZ original artwork recovery failed',e.code||e.message);}
       let image=null;
       try{if(fs.existsSync(voteAssetPath)){const saved=fs.readFileSync(voteAssetPath);if(saved.length>0&&saved.length<=8*1024*1024)image=saved;}}catch(e){console.warn('CMD DayZ vote archive read',e.code||e.message);}
       if(!image){
